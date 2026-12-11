@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { getScores, getHistoricalSpreads, getScenarios } from './api/client'
+import { getScores, getHistoricalSpreads, getScenarios, getMeta } from './api/client'
 import ScoreTable from './components/ScoreTable'
 import StressTest from './components/StressTest'
 import HistoricalChart from './components/HistoricalChart'
@@ -9,6 +9,7 @@ function App() {
   const [scores, setScores] = useState([])
   const [historical, setHistorical] = useState({})
   const [scenarios, setScenarios] = useState([])
+  const [meta, setMeta] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -17,11 +18,13 @@ function App() {
       getScores(),
       getHistoricalSpreads(),
       getScenarios(),
+      getMeta(),
     ])
-      .then(([scoresRes, historicalRes, scenariosRes]) => {
+      .then(([scoresRes, historicalRes, scenariosRes, metaRes]) => {
         setScores(scoresRes.data.data)
         setHistorical(historicalRes.data.data)
         setScenarios(scenariosRes.data.data)
+        setMeta(metaRes.data)
         setLoading(false)
       })
       .catch(err => {
@@ -59,19 +62,18 @@ function App() {
             Sovereign Risk Monitor
           </h1>
           <p style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
-            Eurozone sovereign credit risk - live FRED data - PCA-weighted scoring - ECB stress scenarios
+            Eurozone sovereign credit risk - FRED data - PCA-weighted scoring - ECB stress scenarios
           </p>
         </div>
         <div style={{ textAlign: 'right' }}>
           <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>Last updated</p>
           <p style={{ fontSize: '0.875rem', fontWeight: 600, color: 'var(--text-primary)' }}>
-            {new Date().toLocaleDateString('en-GB', {
+            {meta ? new Date(meta.generated_at).toLocaleDateString('en-GB', {
               day: 'numeric', month: 'short', year: 'numeric',
-              hour: '2-digit', minute: '2-digit',
-            })}
+            }) : '—'}
           </p>
           <p style={{ fontSize: '0.7rem', color: 'var(--text-secondary)', marginTop: '0.15rem' }}>
-            Source: FRED · IMF World Economic Outlook
+            Source: FRED · IMF World Economic Outlook · refreshed daily
           </p>
         </div>
       </div>
@@ -103,7 +105,7 @@ function App() {
         <h2 style={{ fontSize: '1rem', color: 'var(--text-secondary)', marginBottom: '1rem', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
           Stress Testing
         </h2>
-        <StressTest scores={scores} scenarios={scenarios} />
+        <StressTest scores={scores} scenarios={scenarios} weights={meta?.pca_weights} />
       </section>
       {/* Methodology */}
       <section style={{

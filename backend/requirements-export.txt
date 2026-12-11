@@ -1,0 +1,7 @@
+# Packages needed by export_static.py (the GitHub Pages data build)
+fastapi==0.141.1
+fredapi==0.5.2
+numpy==2.5.3
+pandas==3.0.6
+python-dotenv==1.2.3
+scikit-learn==1.9.1

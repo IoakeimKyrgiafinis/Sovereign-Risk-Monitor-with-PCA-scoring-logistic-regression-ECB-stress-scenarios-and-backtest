@@ -1,6 +1,5 @@
 import os
 import pandas as pd
-import yfinance as yf
 from fredapi import Fred
 from dotenv import load_dotenv
 import numpy as np

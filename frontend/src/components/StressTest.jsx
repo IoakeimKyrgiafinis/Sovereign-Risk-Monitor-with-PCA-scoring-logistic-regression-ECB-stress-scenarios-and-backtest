@@ -14,13 +14,13 @@ const THRESHOLDS = {
   spread_volatility: { low: 0.0, high: 1.5 },
 }
 
-const PCA_WEIGHTS = [0.375, 0.250, 0.375]
+const DEFAULT_WEIGHTS = [0.375, 0.250, 0.375]
 
 function normalize(val, low, high) {
   return Math.min(100, Math.max(0, ((Math.min(val, high) - low) / (high - low)) * 100))
 }
 
-function computeScore(country, shockBps) {
+function computeScore(country, shockBps, w = DEFAULT_WEIGHTS) {
   const shockPp = shockBps / 100
   const shockedSpread = country.spread_vs_germany + shockPp
   
@@ -28,35 +28,39 @@ function computeScore(country, shockBps) {
   const debtScore   = normalize(country.debt_gdp, THRESHOLDS.debt_gdp.low, THRESHOLDS.debt_gdp.high)
   const volScore    = normalize(country.spread_volatility, THRESHOLDS.spread_volatility.low, THRESHOLDS.spread_volatility.high)
 
-  const score = spreadScore * PCA_WEIGHTS[0] + debtScore * PCA_WEIGHTS[1] + volScore * PCA_WEIGHTS[2]
+  const score = spreadScore * w[0] + debtScore * w[1] + volScore * w[2]
 
   const label = score > 60 ? 'High' : score > 30 ? 'Moderate' : 'Low'
   return { score: Math.round(score * 10) / 10, label }
 }
 
-function getRiskTippingPoint(country) {
+function getRiskTippingPoint(country, w) {
   // Find the bps shock that flips this country to the next risk tier
-  const currentLabel = computeScore(country, 0).label
+  const currentLabel = computeScore(country, 0, w).label
   const targetLabel  = currentLabel === 'Low' ? 'Moderate' : 'High'
   if (currentLabel === 'High') return null // already at max
 
   for (let bps = 0; bps <= 500; bps += 5) {
-    const { label } = computeScore(country, bps)
+    const { label } = computeScore(country, bps, w)
     if (label === targetLabel) return bps
   }
   return null
 }
 
 // ── Slider Section ────────────────────────────────────────────
-function SliderExplorer({ scores }) {
+function SliderExplorer({ scores, weights }) {
   const [shock, setShock] = useState(0)
+  // Use the PCA weights fitted in the latest data build when available
+  const w = weights
+    ? [weights.spread_vs_germany, weights.debt_gdp, weights.spread_volatility]
+    : DEFAULT_WEIGHTS
 
   const stressed = scores.map(c => ({
     ...c,
-    ...computeScore(c, shock),
-    baseline_label: computeScore(c, 0).label,
-    baseline_score: computeScore(c, 0).score,
-    tipping_point:  getRiskTippingPoint(c),
+    ...computeScore(c, shock, w),
+    baseline_label: computeScore(c, 0, w).label,
+    baseline_score: computeScore(c, 0, w).score,
+    tipping_point:  getRiskTippingPoint(c, w),
   })).sort((a, b) => b.score - a.score)
 
   return (
@@ -321,7 +325,7 @@ function ScenarioAnalysis({ scores, scenarios }) {
 }
 
 // ── Main Export ───────────────────────────────────────────────
-export default function StressTest({ scores, scenarios }) {
+export default function StressTest({ scores, scenarios, weights }) {
   const [tab, setTab] = useState('explorer')
 
   return (
@@ -359,7 +363,7 @@ export default function StressTest({ scores, scenarios }) {
       </div>
 
       {tab === 'explorer'
-        ? <SliderExplorer scores={scores} />
+        ? <SliderExplorer scores={scores} weights={weights} />
         : <ScenarioAnalysis scores={scores} scenarios={scenarios} />
       }
     </div>

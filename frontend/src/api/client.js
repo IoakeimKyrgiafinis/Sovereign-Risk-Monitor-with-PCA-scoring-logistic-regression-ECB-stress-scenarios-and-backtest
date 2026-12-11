@@ -1,13 +1,15 @@
 import axios from 'axios'
 
-const BASE_URL = import.meta.env.VITE_API_URL || 'https://sovereign-risk-monitor-with-pca-scoring-logistic-production.up.railway.app'
-
+// The site is served as static files (GitHub Pages). A scheduled GitHub Action
+// runs backend/export_static.py, which writes every API response as JSON under
+// public/data/, so the responses keep the same { status, data } shape as the API.
 const api = axios.create({
-  baseURL: BASE_URL,
+  baseURL: `${import.meta.env.BASE_URL}data/`,
 })
 
-export const getScores = () => api.get('/api/scores/')
-export const getHistoricalSpreads = () => api.get('/api/macro/historical-spreads')
-export const getScenarios = () => api.get('/api/stress/scenarios')
-export const getStressTest = (scenario) => api.get(`/api/stress/${scenario}`)
-export const getBacktest = () => api.get('/api/macro/backtest')
+export const getScores = () => api.get('scores.json')
+export const getHistoricalSpreads = () => api.get('historical-spreads.json')
+export const getScenarios = () => api.get('scenarios.json')
+export const getStressTest = (scenario) => api.get(`stress/${scenario}.json`)
+export const getBacktest = () => api.get('backtest.json')
+export const getMeta = () => api.get('meta.json')

@@ -44,7 +44,7 @@ export default function Backtest() {
       color: 'var(--text-secondary)',
       fontSize: '0.875rem',
     }}>
-      Computing historical risk scores... this takes a few seconds.
+      Loading historical risk scores...
     </div>
   )
 

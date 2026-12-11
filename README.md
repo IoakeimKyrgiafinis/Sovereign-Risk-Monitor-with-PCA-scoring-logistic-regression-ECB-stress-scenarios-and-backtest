@@ -1,8 +1,10 @@
 # Sovereign Risk Monitor
 
+**Live site:** https://ioakeimkyrgiafinis.github.io/Sovereign-Risk-Monitor-with-PCA-scoring-logistic-regression-ECB-stress-scenarios-and-backtest/
+
 A full-stack sovereign credit risk monitoring and stress testing tool for Eurozone countries.
 
-Live data is pulled from the FRED API and IMF World Economic Outlook. Risk scores are computed using a PCA-weighted composite model and a logistic regression crisis probability estimator, both fitted on historical Eurozone data since 2005.
+Data is pulled daily from the FRED API and IMF World Economic Outlook. Risk scores are computed using a PCA-weighted composite model and a logistic regression crisis probability estimator, both fitted on historical Eurozone data since 2005.
 
 ---
 
@@ -61,9 +63,19 @@ Macro scenarios apply additive shocks to spread and debt/GDP, then recompute sco
 | Frontend | React + Vite |
 | Charts | Recharts |
 | Data | FRED API, IMF WEO via FRED |
-| Deployment | Railway (two services) |
+| Deployment | GitHub Pages, rebuilt daily by GitHub Actions |
 
 ---
+
+## How the live site is built
+
+The site runs entirely as static files, with no server:
+
+1. A GitHub Action (`.github/workflows/pages.yml`) runs every day at 05:17 UTC and on every push to `main`.
+2. It runs `backend/export_static.py`, which pulls the latest FRED data, fits the PCA weights and the logistic regression, and writes every API response (scores, historical spreads, backtest, stress scenarios) as JSON files.
+3. It builds the React frontend with those files included and publishes it to GitHub Pages.
+
+The shock-explorer slider runs in the browser using the PCA weights fitted in the latest build. The FastAPI backend below still works for local development.
 
 ## Running locally
 
