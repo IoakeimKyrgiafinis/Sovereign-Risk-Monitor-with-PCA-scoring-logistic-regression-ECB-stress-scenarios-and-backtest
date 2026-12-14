@@ -3,9 +3,44 @@ import pandas as pd
 from fredapi import Fred
 from dotenv import load_dotenv
 import numpy as np
+import time
+from functools import lru_cache
 load_dotenv()
 
 fred = Fred(api_key=os.getenv("FRED_API_KEY"))
+
+# FRED allows ~120 requests a minute per key. Retry rate-limit and other
+# transient errors with exponential backoff before giving up.
+FETCH_RETRIES = 5
+FETCH_BACKOFF_SECONDS = 5
+
+
+def _is_rate_limit(err: Exception) -> bool:
+    msg = str(err).lower()
+    return "too many requests" in msg or "rate limit" in msg or "429" in msg
+
+
+@lru_cache(maxsize=None)
+def _fetch_series_cached(series_id: str, start: str) -> pd.Series:
+    """Download one FRED series once per process, retrying on failures."""
+    last_err = None
+    for attempt in range(FETCH_RETRIES):
+        try:
+            return fred.get_series(series_id, observation_start=start)
+        except Exception as e:  # fredapi raises plain ValueError/HTTPError
+            last_err = e
+            if attempt == FETCH_RETRIES - 1:
+                break
+            wait = FETCH_BACKOFF_SECONDS * (2 ** attempt)
+            kind = "rate limited" if _is_rate_limit(e) else "error"
+            print(f"FRED {kind} on {series_id} (attempt {attempt + 1}/{FETCH_RETRIES}), retrying in {wait}s: {e}")
+            time.sleep(wait)
+    raise last_err
+
+
+def fetch_series(series_id: str, start: str) -> pd.Series:
+    """Cached FRED fetch; returns a copy so callers can't mutate the cache."""
+    return _fetch_series_cached(series_id, start).copy()
 
 # Countries we cover
 COUNTRIES = {
@@ -47,9 +82,13 @@ def get_bond_yields(start="2005-01-01") -> pd.DataFrame:
     data = {}
     for country, series_id in SPREAD_SERIES.items():
         try:
-            series = fred.get_series(series_id, observation_start=start)
-            data[country] = series
+            data[country] = fetch_series(series_id, start)
         except Exception as e:
+            if country == "Germany":
+                # Germany is the benchmark: without it no spread can be computed.
+                raise RuntimeError(
+                    f"Could not fetch German 10Y yield ({series_id}) from FRED: {e}"
+                ) from e
             print(f"Warning: could not fetch {country} yield data: {e}")
     
     df = pd.DataFrame(data)
@@ -73,8 +112,7 @@ def get_debt_gdp(start="2005-01-01") -> pd.DataFrame:
     data = {}
     for country, series_id in DEBT_GDP_SERIES.items():
         try:
-            series = fred.get_series(series_id, observation_start=start)
-            data[country] = series
+            data[country] = fetch_series(series_id, start)
         except Exception as e:
             print(f"Warning: could not fetch {country} debt/GDP data: {e}")
     
