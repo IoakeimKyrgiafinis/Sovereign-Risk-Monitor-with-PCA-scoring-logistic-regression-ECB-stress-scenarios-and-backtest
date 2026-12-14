@@ -11,10 +11,12 @@ const RISK_COLORS = {
 const THRESHOLDS = {
   spread_vs_germany: { low: 0.0, high: 4.0 },
   debt_gdp:          { low: 40.0, high: 180.0 },
-  spread_volatility: { low: 0.0, high: 1.5 },
+  spread_volatility: { low: 0.0, high: 2.0 },
+  spread_momentum:   { low: 0.0, high: 1.5 },
 }
 
-const DEFAULT_WEIGHTS = [0.375, 0.250, 0.375]
+// [spread, debt, volatility, momentum] — fallback if meta.json has no weights
+const DEFAULT_WEIGHTS = [0.276, 0.250, 0.270, 0.204]
 
 function normalize(val, low, high) {
   return Math.min(100, Math.max(0, ((Math.min(val, high) - low) / (high - low)) * 100))
@@ -27,8 +29,9 @@ function computeScore(country, shockBps, w = DEFAULT_WEIGHTS) {
   const spreadScore = normalize(shockedSpread, THRESHOLDS.spread_vs_germany.low, THRESHOLDS.spread_vs_germany.high)
   const debtScore   = normalize(country.debt_gdp, THRESHOLDS.debt_gdp.low, THRESHOLDS.debt_gdp.high)
   const volScore    = normalize(country.spread_volatility, THRESHOLDS.spread_volatility.low, THRESHOLDS.spread_volatility.high)
+  const momScore    = normalize(country.spread_momentum, THRESHOLDS.spread_momentum.low, THRESHOLDS.spread_momentum.high)
 
-  const score = spreadScore * w[0] + debtScore * w[1] + volScore * w[2]
+  const score = spreadScore * w[0] + debtScore * w[1] + volScore * w[2] + momScore * w[3]
 
   const label = score > 60 ? 'High' : score > 30 ? 'Moderate' : 'Low'
   return { score: Math.round(score * 10) / 10, label }
@@ -51,8 +54,8 @@ function getRiskTippingPoint(country, w) {
 function SliderExplorer({ scores, weights }) {
   const [shock, setShock] = useState(0)
   // Use the PCA weights fitted in the latest data build when available
-  const w = weights
-    ? [weights.spread_vs_germany, weights.debt_gdp, weights.spread_volatility]
+  const w = weights && weights.spread_momentum != null
+    ? [weights.spread_vs_germany, weights.debt_gdp, weights.spread_volatility, weights.spread_momentum]
     : DEFAULT_WEIGHTS
 
   const stressed = scores.map(c => ({

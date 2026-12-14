@@ -6,6 +6,7 @@ from src.data import (
     get_historical_spreads,
     get_debt_gdp,
     get_spread_volatility,
+    get_spread_momentum,
 )
 from src.model import fit_pca_weights, fit_logistic_model
 from state import model_state
@@ -16,9 +17,10 @@ async def lifespan(app: FastAPI):
     hist_spreads = get_historical_spreads()
     hist_debt    = get_debt_gdp()
     hist_vol     = get_spread_volatility()
+    hist_mom = get_spread_momentum()
 
-    model_state["pca_weights"]    = fit_pca_weights(hist_spreads, hist_vol)
-    model_state["logistic_model"] = fit_logistic_model(hist_spreads, hist_debt, hist_vol)
+    model_state["pca_weights"]    = fit_pca_weights(hist_spreads, hist_vol, hist_mom)
+    model_state["logistic_model"] = fit_logistic_model(hist_spreads, hist_debt, hist_vol, hist_mom)
     model_state["ready"]          = True
     print("Models ready.")
     yield

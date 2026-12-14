@@ -59,8 +59,9 @@ def apply_stress(
     stressed["debt_gdp"] = (
         scores_df["debt_gdp"] + scenario["debt_gdp_shock"]
     ).clip(lower=0)
-    # Carry through volatility unchanged — not shocked in macro scenarios
+    # Carry through volatility and momentum unchanged — not shocked in macro scenarios
     stressed["spread_volatility"] = scores_df["spread_volatility"]
+    stressed["spread_momentum"] = scores_df["spread_momentum"]
 
     # Recompute risk scores under stress
     stressed_scores = compute_risk_scores_fn(stressed)

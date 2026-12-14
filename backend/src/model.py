@@ -14,11 +14,20 @@ CRISIS_PERIODS = {
     "Ireland":  [("2010-01-01", "2013-12-31")],
 }
 
+# Normalization bounds (values are clipped, then scaled to 0-100).
+# Volatility and momentum bounds sit between the 90th and 95th percentile of
+# their 2005-2026 history across the six countries (vol p90 1.75, p95 2.95;
+# 6m momentum p90 0.72, p95 1.70). Negative momentum (tightening) scores 0.
 THRESHOLDS = {
     "spread_vs_germany": {"low": 0.0,  "high": 4.0},
     "debt_gdp":          {"low": 40.0, "high": 180.0},
-    "spread_volatility": {"low": 0.0,  "high": 1.5},
+    "spread_volatility": {"low": 0.0,  "high": 2.0},
+    "spread_momentum":   {"low": 0.0,  "high": 1.5},
 }
+
+# Order of the weights array returned by fit_pca_weights
+FEATURES = ["spread_vs_germany", "debt_gdp", "spread_volatility", "spread_momentum"]
+DEBT_WEIGHT = 0.25
 
 
 def _normalize(series: pd.Series, low: float, high: float) -> pd.Series:
@@ -49,56 +58,51 @@ def build_crisis_labels(historical_spreads: pd.DataFrame) -> pd.DataFrame:
     return labels
 
 
+def _monthly(df: pd.DataFrame) -> pd.DataFrame:
+    return df.resample("MS").last()
+
+
 def fit_pca_weights(
     historical_spreads: pd.DataFrame,
     historical_vol: pd.DataFrame,
+    historical_mom: pd.DataFrame,
 ) -> np.ndarray:
     """
-    Fit PCA on historical spread and volatility data across all countries.
-    Debt is annual so excluded from PCA — varies too slowly at monthly frequency.
-    Returns weights array: [spread_weight, debt_weight, vol_weight]
+    Fit PCA on historical monthly spread, volatility and momentum across all
+    countries. Debt is annual so it is excluded from PCA and gets a fixed
+    25% weight; the first principal component's loadings split the other 75%.
+    Returns weights in FEATURES order: [spread, debt, vol, momentum].
     """
-    spreads_m = historical_spreads.resample("MS").last()
-    vol_m = historical_vol.resample("MS").last()
+    spreads_m = _monthly(historical_spreads)
+    vol_m = _monthly(historical_vol)
+    mom_m = _monthly(historical_mom)
 
     rows = []
     for country in spreads_m.columns:
-        if country == "Germany":
+        if country == "Germany" or country not in vol_m or country not in mom_m:
             continue
-        s = spreads_m[country].dropna()
-        v = vol_m[country].dropna() if country in vol_m.columns else None
-
-        combined = pd.concat([s, v], axis=1).dropna()
-        combined.columns = ["spread", "vol"]
-
-        combined["spread"] = _normalize(combined["spread"],
-                                        THRESHOLDS["spread_vs_germany"]["low"],
-                                        THRESHOLDS["spread_vs_germany"]["high"])
-        combined["vol"] = _normalize(combined["vol"],
-                                     THRESHOLDS["spread_volatility"]["low"],
-                                     THRESHOLDS["spread_volatility"]["high"])
+        combined = pd.concat(
+            [spreads_m[country], vol_m[country], mom_m[country]], axis=1
+        ).dropna()
+        combined.columns = ["spread_vs_germany", "spread_volatility", "spread_momentum"]
+        for col in combined.columns:
+            b = THRESHOLDS[col]
+            combined[col] = _normalize(combined[col], b["low"], b["high"])
         rows.append(combined)
 
     feature_matrix = pd.concat(rows).dropna().values
 
-    scaler = StandardScaler()
-    scaled = scaler.fit_transform(feature_matrix)
-
-    pca = PCA(n_components=1)
-    pca.fit(scaled)
+    scaled = StandardScaler().fit_transform(feature_matrix)
+    pca = PCA(n_components=1).fit(scaled)
 
     loadings = np.abs(pca.components_[0])
-    pca_weights_2 = loadings / loadings.sum()
+    market_w = loadings / loadings.sum() * (1 - DEBT_WEIGHT)
 
-    spread_w = pca_weights_2[0] * 0.75
-    vol_w    = pca_weights_2[1] * 0.75
-    debt_w   = 0.25
+    weights = np.array([market_w[0], DEBT_WEIGHT, market_w[1], market_w[2]])
 
-    weights = np.array([spread_w, debt_w, vol_w])
-    weights = weights / weights.sum()
-
-    print(f"PCA weights → spread: {weights[0]:.3f}, "
-          f"debt: {weights[1]:.3f}, vol: {weights[2]:.3f}")
+    print(f"PCA (explains {pca.explained_variance_ratio_[0]:.1%}) weights → "
+          f"spread: {weights[0]:.3f}, debt: {weights[1]:.3f}, "
+          f"vol: {weights[2]:.3f}, momentum: {weights[3]:.3f}")
 
     return weights
 
@@ -107,51 +111,41 @@ def fit_logistic_model(
     historical_spreads: pd.DataFrame,
     historical_debt: pd.DataFrame,
     historical_vol: pd.DataFrame,
+    historical_mom: pd.DataFrame,
 ) -> LogisticRegression:
     """
     Fit logistic regression to predict crisis probability.
-    Uses monthly spread and volatility; forward-fills annual debt.
+    Uses monthly spread, volatility and momentum; forward-fills annual debt.
     """
-    crisis_labels = build_crisis_labels(historical_spreads)
+    spreads_m = _monthly(historical_spreads)
+    crisis_labels = build_crisis_labels(spreads_m)
     debt_monthly = historical_debt.resample("MS").ffill()
+    vol_m = _monthly(historical_vol)
+    mom_m = _monthly(historical_mom)
 
-    rows = []
-    for country in historical_spreads.columns:
-        if country == "Germany":
+    frames = []
+    for country in spreads_m.columns:
+        if country == "Germany" or country not in debt_monthly:
             continue
+        debt = debt_monthly[country].reindex(spreads_m.index, method="ffill")
+        frame = pd.DataFrame({
+            "spread": spreads_m[country],
+            "debt":   debt,
+            "vol":    vol_m[country] if country in vol_m else np.nan,
+            "mom":    mom_m[country] if country in mom_m else np.nan,
+            "label":  crisis_labels[country],
+        })
+        frame["country"] = country
+        frames.append(frame)
 
-        spread = historical_spreads[country].dropna()
-        label  = crisis_labels[country]
-        debt   = debt_monthly[country].dropna() \
-                 if country in debt_monthly.columns else None
-        vol    = historical_vol[country].dropna() \
-                 if country in historical_vol.columns else None
-
-        combined = pd.concat([spread, label], axis=1).dropna()
-        combined.columns = ["spread", "label"]
-
-        for date, row in combined.iterrows():
-            debt_val = float(debt.asof(date)) \
-                       if debt is not None and len(debt) > 0 else np.nan
-            vol_val  = float(vol.asof(date)) \
-                       if vol is not None and len(vol) > 0 else np.nan
-
-            rows.append({
-                "spread":  row["spread"],
-                "debt":    debt_val,
-                "vol":     vol_val,
-                "label":   row["label"],
-                "country": country,
-            })
-
-    df = pd.DataFrame(rows).dropna()
+    df = pd.concat(frames).dropna()
 
     print(f"Logistic training set: {len(df)} rows, "
           f"crisis rate: {df['label'].mean():.2%}")
     print("Crisis rows per country:")
     print(df.groupby("country")["label"].sum())
 
-    X = df[["spread", "debt", "vol"]].values
+    X = df[["spread", "debt", "vol", "mom"]].values
     y = df["label"].values
 
     scaler = StandardScaler()
@@ -162,10 +156,9 @@ def fit_logistic_model(
     model.fit(X_scaled, y)
     model.scaler_ = scaler
 
-    print(f"Logistic coefficients → "
-          f"spread: {model.coef_[0][0]:.3f}, "
-          f"debt: {model.coef_[0][1]:.3f}, "
-          f"vol: {model.coef_[0][2]:.3f}")
+    c = model.coef_[0]
+    print(f"Logistic coefficients → spread: {c[0]:.3f}, debt: {c[1]:.3f}, "
+          f"vol: {c[2]:.3f}, momentum: {c[3]:.3f}")
 
     return model
 
@@ -183,8 +176,7 @@ def compute_risk_scores(
     df = snapshot.copy()
     normalized = _normalize_snapshot(df)
 
-    cols = ["spread_vs_germany", "debt_gdp", "spread_volatility"]
-    cols = [c for c in cols if c in normalized.columns]
+    cols = [c for c in FEATURES if c in normalized.columns]
 
     if pca_weights is not None and len(pca_weights) == len(cols):
         weights = pca_weights
@@ -202,8 +194,7 @@ def compute_risk_scores(
     )
 
     if logistic_model is not None:
-        features = df[["spread_vs_germany", "debt_gdp",
-                        "spread_volatility"]].values
+        features = df[FEATURES].values
         features_scaled = logistic_model.scaler_.transform(features)
         proba = logistic_model.predict_proba(features_scaled)[:, 1]
 

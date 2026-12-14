@@ -37,7 +37,7 @@ export default function ScoreTable({ scores }) {
       {/* Table header */}
       <div style={{
         display: 'grid',
-        gridTemplateColumns: '140px 1fr 100px 100px 110px 120px',
+        gridTemplateColumns: '140px 1fr 100px 100px 100px 110px 120px',
         padding: '0.75rem 1.5rem',
         borderBottom: '1px solid var(--border)',
         fontSize: '0.75rem',
@@ -50,6 +50,7 @@ export default function ScoreTable({ scores }) {
         <span>Spread</span>
         <span>Debt/GDP</span>
         <span>Volatility</span>
+        <span title="Change in spread over the last 6 months">6M Change</span>
         <span>Crisis Prob.</span>
       </div>
 
@@ -57,7 +58,7 @@ export default function ScoreTable({ scores }) {
       {sorted.map((c, i) => (
         <div key={c.country} style={{
           display: 'grid',
-          gridTemplateColumns: '140px 1fr 100px 100px 110px 120px',
+          gridTemplateColumns: '140px 1fr 100px 100px 100px 110px 120px',
           padding: '1rem 1.5rem',
           borderBottom: i < sorted.length - 1 ? '1px solid var(--border)' : 'none',
           alignItems: 'center',
@@ -109,6 +110,16 @@ export default function ScoreTable({ scores }) {
           {/* Volatility */}
           <span style={{ color: 'var(--text-secondary)', fontSize: '0.875rem' }}>
             {c.spread_volatility.toFixed(3)}
+          </span>
+
+          {/* Momentum: 6-month spread change (positive = widening) */}
+          <span style={{
+            fontSize: '0.875rem',
+            color: c.spread_momentum > 0.5 ? 'var(--risk-high)'
+                 : c.spread_momentum > 0.2 ? 'var(--risk-moderate)'
+                 : 'var(--text-secondary)',
+          }}>
+            {c.spread_momentum > 0 ? '+' : ''}{c.spread_momentum.toFixed(2)}pp
           </span>
 
           {/* Crisis probability */}

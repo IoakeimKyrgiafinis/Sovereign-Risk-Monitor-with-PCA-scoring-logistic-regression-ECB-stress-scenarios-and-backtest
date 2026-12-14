@@ -22,6 +22,7 @@ def get_scores():
                 "spread_vs_germany":  round(float(row["spread_vs_germany"]), 4),
                 "debt_gdp":           round(float(row["debt_gdp"]), 2),
                 "spread_volatility":  round(float(row["spread_volatility"]), 4),
+                "spread_momentum":    round(float(row["spread_momentum"]), 4),
                 "risk_score":         round(float(row["risk_score"]), 2),
                 "risk_label":         str(row["risk_label"]),
                 "crisis_probability": round(float(row["crisis_probability"]), 2),

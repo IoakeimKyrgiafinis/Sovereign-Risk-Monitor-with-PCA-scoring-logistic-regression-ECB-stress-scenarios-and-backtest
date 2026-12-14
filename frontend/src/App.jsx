@@ -128,9 +128,10 @@ function App() {
           <div>
             <h3 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.5rem' }}>Indicators</h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
-              Three indicators per country: 10Y government bond spread vs Germany (market signal),
-              general government debt as % of GDP (fiscal fundamental), and 90-day rolling spread
-              volatility annualized (early warning signal). Data sourced from FRED and IMF World
+              Four indicators per country: 10Y government bond spread vs Germany (market signal),
+              general government debt as % of GDP (fiscal fundamental), spread volatility — the
+              12-month standard deviation of monthly spread changes, annualized — and 6-month spread
+              momentum (whether the spread is widening). Data sourced from FRED and IMF World
               Economic Outlook.
             </p>
           </div>
@@ -138,7 +139,7 @@ function App() {
             <h3 style={{ fontSize: '0.875rem', fontWeight: 600, marginBottom: '0.5rem' }}>PCA Weighting</h3>
             <p style={{ fontSize: '0.8rem', color: 'var(--text-secondary)', lineHeight: 1.6 }}>
               Indicator weights are derived from Principal Component Analysis on historical monthly
-              spread and volatility data across all six countries since 2005. The first principal
+              spread, volatility and momentum data across all six countries since 2005. The first principal
               component loadings determine weights, ensuring they reflect empirical variance in
               Eurozone sovereign stress rather than arbitrary assumptions. Debt/GDP receives a
               fixed 25% weight given its annual frequency.

@@ -1,5 +1,7 @@
 from fastapi import APIRouter, HTTPException
-from src.data import get_historical_spreads, get_debt_gdp, get_spread_volatility
+from src.data import (
+    get_historical_spreads, get_debt_gdp, get_spread_volatility, get_spread_momentum,
+)
 from src.model import compute_risk_scores
 from state import model_state
 import pandas as pd
@@ -32,9 +34,11 @@ def get_backtest():
         hist_spreads = get_historical_spreads(start="2005-01-01")
         hist_debt    = get_debt_gdp(start="2005-01-01")
         hist_vol     = get_spread_volatility()
+        hist_mom     = get_spread_momentum()
 
         debt_monthly = hist_debt.resample("MS").ffill()
         vol_monthly  = hist_vol.resample("MS").last()
+        mom_monthly  = hist_mom.resample("MS").last()
 
         pca_weights    = model_state.get("pca_weights")
         logistic_model = model_state.get("logistic_model")
@@ -51,14 +55,17 @@ def get_backtest():
                            if country in debt_monthly.columns else None
                 vol_val  = vol_monthly[country].asof(date) \
                            if country in vol_monthly.columns else None
+                mom_val  = mom_monthly[country].asof(date) \
+                           if country in mom_monthly.columns else None
 
-                if pd.isna(debt_val) or pd.isna(vol_val):
+                if pd.isna(debt_val) or pd.isna(vol_val) or pd.isna(mom_val):
                     continue
 
                 snapshot = pd.DataFrame([{
                     "spread_vs_germany":  float(spread_val),
                     "debt_gdp":           float(debt_val),
                     "spread_volatility":  float(vol_val),
+                    "spread_momentum":    float(mom_val),
                 }], index=[country])
                 snapshot.index.name = "country"
 

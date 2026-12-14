@@ -15,7 +15,7 @@ import sys
 from datetime import datetime, timezone
 from pathlib import Path
 
-from src.data import get_historical_spreads, get_debt_gdp, get_spread_volatility
+from src.data import get_historical_spreads, get_debt_gdp, get_spread_volatility, get_spread_momentum
 from src.model import fit_pca_weights, fit_logistic_model
 from src.stress import SCENARIOS
 from state import model_state
@@ -35,8 +35,9 @@ def main(out_dir: str) -> None:
     hist_spreads = get_historical_spreads()
     hist_debt = get_debt_gdp()
     hist_vol = get_spread_volatility()
-    model_state["pca_weights"] = fit_pca_weights(hist_spreads, hist_vol)
-    model_state["logistic_model"] = fit_logistic_model(hist_spreads, hist_debt, hist_vol)
+    hist_mom = get_spread_momentum()
+    model_state["pca_weights"] = fit_pca_weights(hist_spreads, hist_vol, hist_mom)
+    model_state["logistic_model"] = fit_logistic_model(hist_spreads, hist_debt, hist_vol, hist_mom)
     model_state["ready"] = True
 
     print("Writing data files...")
@@ -56,6 +57,7 @@ def main(out_dir: str) -> None:
             "spread_vs_germany": round(float(weights[0]), 4),
             "debt_gdp": round(float(weights[1]), 4),
             "spread_volatility": round(float(weights[2]), 4),
+            "spread_momentum": round(float(weights[3]), 4),
         },
     })
 

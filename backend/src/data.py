@@ -152,37 +152,53 @@ def get_historical_spreads(start="2005-01-01") -> pd.DataFrame:
     """
     return get_spreads(start=start)
 
-def get_spread_volatility(window: int = 90) -> pd.DataFrame:
+def _monthly_spreads(start="2005-01-01") -> pd.DataFrame:
+    """Spreads on a regular month-start grid (FRED yields are monthly)."""
+    return get_spreads(start=start).resample("MS").last()
+
+
+def get_spread_volatility(window: int = 12) -> pd.DataFrame:
     """
-    Compute rolling volatility of spreads for each country.
-    Volatility is a leading indicator — it spikes before spread levels do.
-    Uses 90-day rolling standard deviation, annualized.
+    Rolling volatility of spread *changes* for each country.
+
+    The FRED yields are monthly, so volatility is the standard deviation of
+    month-on-month spread changes (in pp) over a 12-month window, annualized
+    with sqrt(12). Changes rather than levels are used so that a smooth
+    trend is not mistaken for turbulence; trend is captured separately by
+    get_spread_momentum(). Requires at least 10 of the 12 changes.
     """
-    spreads = get_spreads(start="2005-01-01")
-    
-    # Resample to daily frequency, forward fill gaps
-    spreads_daily = spreads.resample("D").ffill()
-    
-    # Rolling std, annualized (x sqrt(252) trading days)
-    volatility = spreads_daily.rolling(window=window).std() * np.sqrt(252)
-    
-    return volatility
+    changes = _monthly_spreads().diff()
+    return changes.rolling(window=window, min_periods=window - 2).std() * np.sqrt(12)
+
+
+def get_spread_momentum(months: int = 6) -> pd.DataFrame:
+    """
+    Change in the spread over the last `months` months, in pp.
+    Positive values mean the spread has been widening (a warning sign).
+    """
+    return _monthly_spreads().diff(periods=months)
+
+
+def _latest_valid(df: pd.DataFrame, name: str) -> pd.Series:
+    latest = df.apply(lambda col: col.dropna().iloc[-1] if not col.dropna().empty else None)
+    latest.name = name
+    return latest
 
 
 def get_latest_volatility() -> pd.Series:
-    """
-    Get the most recent volatility reading per country.
-    """
-    vol = get_spread_volatility()
-    latest = vol.apply(lambda col: col.dropna().iloc[-1] if not col.dropna().empty else None)
-    latest.name = "spread_volatility"
-    return latest
+    """Most recent volatility reading per country."""
+    return _latest_valid(get_spread_volatility(), "spread_volatility")
+
+
+def get_latest_momentum() -> pd.Series:
+    """Most recent 6-month spread change per country."""
+    return _latest_valid(get_spread_momentum(), "spread_momentum")
 
 
 def get_latest_snapshot() -> pd.DataFrame:
     """
-    Get the most recent values for all indicators per country.
-    Now includes spread volatility as a third indicator.
+    Get the most recent values for all indicators per country:
+    spread, debt/GDP, spread volatility and spread momentum.
     """
     spreads = get_spreads()
     debt_gdp = get_debt_gdp()
@@ -190,8 +206,9 @@ def get_latest_snapshot() -> pd.DataFrame:
     latest_spread = spreads.apply(lambda col: col.dropna().iloc[-1] if not col.dropna().empty else None).rename("spread_vs_germany")
     latest_debt = debt_gdp.apply(lambda col: col.dropna().iloc[-1] if not col.dropna().empty else None).rename("debt_gdp")
     latest_vol = get_latest_volatility()
+    latest_mom = get_latest_momentum()
 
-    snapshot = pd.concat([latest_spread, latest_debt, latest_vol], axis=1)
+    snapshot = pd.concat([latest_spread, latest_debt, latest_vol, latest_mom], axis=1)
     snapshot.index.name = "country"
     snapshot = snapshot.drop(index="Germany", errors="ignore")
 
