@@ -1,10 +1,10 @@
 """
 Build the static data files for the GitHub Pages version of the site.
 
-Fits the models once, then writes every API response the frontend uses as a
-JSON file, so the site needs no running backend:
+Downloads the FRED data once, fits the model, runs the real-time backtest and
+the stress scenarios, and writes every response the frontend uses as JSON:
 
-    scores.json, historical-spreads.json, backtest.json,
+    scores.json, historical-spreads.json, backtest.json, metrics.json,
     scenarios.json, stress/<scenario>.json, meta.json
 
 Usage (needs FRED_API_KEY in the environment or in backend/.env):
@@ -12,54 +12,35 @@ Usage (needs FRED_API_KEY in the environment or in backend/.env):
 """
 import json
 import sys
-from datetime import datetime, timezone
 from pathlib import Path
 
-from src.data import get_historical_spreads, get_debt_gdp, get_spread_volatility, get_spread_momentum
-from src.model import fit_pca_weights, fit_logistic_model
-from src.stress import SCENARIOS
-from state import model_state
-from routers import scores, macro, stress
+from src.data import load_panel
+from src.pipeline import build_all
 
 
 def write(path: Path, payload: dict) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
-    path.write_text(json.dumps(payload, separators=(",", ":")))
+    # allow_nan=False makes a stray NaN fail the build instead of breaking the site
+    path.write_text(json.dumps(payload, separators=(",", ":"), allow_nan=False))
     print(f"  wrote {path}")
 
 
-def main(out_dir: str) -> None:
+def export(payloads: dict, out_dir: str) -> None:
     out = Path(out_dir)
+    for name in ("scores", "historical-spreads", "backtest", "metrics", "scenarios", "meta"):
+        write(out / f"{name}.json", payloads[name])
+    for scenario, payload in payloads["stress"].items():
+        write(out / "stress" / f"{scenario}.json", payload)
 
-    print("Fitting models...")
-    hist_spreads = get_historical_spreads()
-    hist_debt = get_debt_gdp()
-    hist_vol = get_spread_volatility()
-    hist_mom = get_spread_momentum()
-    model_state["pca_weights"] = fit_pca_weights(hist_spreads, hist_vol, hist_mom)
-    model_state["logistic_model"] = fit_logistic_model(hist_spreads, hist_debt, hist_vol, hist_mom)
-    model_state["ready"] = True
 
+def main(out_dir: str) -> None:
+    print("Downloading data from FRED...")
+    panel = load_panel()
+    print(f"Countries: {', '.join(panel.countries)}")
+    print("Fitting the model and running the real-time backtest...")
+    payloads = build_all(panel)
     print("Writing data files...")
-    write(out / "scores.json", scores.get_scores())
-    write(out / "historical-spreads.json", macro.get_historical())
-    write(out / "backtest.json", macro.get_backtest())
-    write(out / "scenarios.json", stress.get_scenarios())
-    for name in SCENARIOS:
-        write(out / "stress" / f"{name}.json", stress.get_stress(name))
-
-    latest = hist_spreads.dropna(how="all").index.max()
-    weights = model_state["pca_weights"]
-    write(out / "meta.json", {
-        "generated_at": datetime.now(timezone.utc).isoformat(timespec="minutes"),
-        "latest_observation": str(latest.date()),
-        "pca_weights": {
-            "spread_vs_germany": round(float(weights[0]), 4),
-            "debt_gdp": round(float(weights[1]), 4),
-            "spread_volatility": round(float(weights[2]), 4),
-            "spread_momentum": round(float(weights[3]), 4),
-        },
-    })
+    export(payloads, out_dir)
 
 
 if __name__ == "__main__":

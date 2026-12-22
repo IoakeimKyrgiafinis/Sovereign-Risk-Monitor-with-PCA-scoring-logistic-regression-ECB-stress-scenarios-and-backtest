@@ -1,86 +1,84 @@
-import { LineChart, Line, XAxis, YAxis, Tooltip, Legend, ResponsiveContainer, ReferenceLine } from 'recharts'
+import { useMemo, useState } from 'react'
+import {
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ReferenceArea, CartesianGrid,
+} from 'recharts'
+import CountryToggles from './CountryToggles'
+import { mergeSeries, lastIndexes, labelOffsets, endLabel } from '../chartUtils'
+import {
+  colorFor, GRID, MUTED_LINE, CRISIS_SHADE, INK_SOFT,
+  axisTick, tooltipStyle, monthLabel,
+} from '../theme'
 
-const COUNTRY_COLORS = {
-  Greece:   '#ef4444',
-  Italy:    '#f59e0b',
-  Spain:    '#3b82f6',
-  Portugal: '#8b5cf6',
-  France:   '#06b6d4',
-  Ireland:  '#22c55e',
-}
+const HEIGHT = 380
+const MARGIN = { top: 24, right: 72, bottom: 0, left: 0 }
+const X_AXIS_HEIGHT = 28
 
 export default function HistoricalChart({ data }) {
-  // Merge all country series into one array keyed by date
-  const allDates = new Set()
-  Object.values(data).forEach(series => 
-    series.forEach(d => allDates.add(d.date))
-  )
+  const [selected, setSelected] = useState(['Greece', 'Italy'])
 
-  const chartData = Array.from(allDates).sort().map(date => {
-    const point = { date }
-    Object.entries(data).forEach(([country, series]) => {
-      const match = series.find(d => d.date === date)
-      if (match) point[country] = parseFloat(match.spread.toFixed(3))
-    })
-    return point
-  })
+  const countries = useMemo(() => Object.keys(data), [data])
+  const rows = useMemo(() => mergeSeries(data, d => Math.round(d.spread * 100)), [data])
+  const ticks = rows.filter(d => d.date.endsWith('-01-01') && Number(d.date.slice(0, 4)) % 2 === 1).map(d => d.date)
+  const maxValue = Math.max(...rows.flatMap(r => countries.map(c => r[c] ?? 0)))
+  const domainMax = Math.ceil(maxValue / 500) * 500
+  const last = lastIndexes(rows, countries)
+  const offsets = labelOffsets(rows, selected, domainMax, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
 
-  // Show only yearly labels
-  const ticks = chartData
-    .filter(d => d.date.endsWith('-01-01'))
-    .map(d => d.date)
+  const toggle = c => setSelected(s => (s.includes(c) ? s.filter(x => x !== c) : [...s, c]))
+  // Grey lines first, so the highlighted ones draw on top
+  const order = [...countries.filter(c => !selected.includes(c)), ...countries.filter(c => selected.includes(c))]
 
   return (
-    <div style={{
-      background: 'var(--bg-card)',
-      border: '1px solid var(--border)',
-      borderRadius: '12px',
-      padding: '1.5rem',
-    }}>
-      <ResponsiveContainer width="100%" height={350}>
-        <LineChart data={chartData}>
+    <figure>
+      <div className="controls">
+        <CountryToggles countries={countries} selected={selected} onToggle={toggle} />
+      </div>
+      <ResponsiveContainer width="100%" height={HEIGHT}>
+        <LineChart data={rows} margin={MARGIN}>
+          <CartesianGrid vertical={false} stroke={GRID} />
+          <ReferenceArea
+            x1="2010-01-01" x2="2012-07-01" fill={CRISIS_SHADE} fillOpacity={1} ifOverflow="extendDomain"
+            label={{ value: 'Euro-area debt crisis', position: 'insideTopLeft', fill: INK_SOFT, fontSize: 12, fontFamily: 'Public Sans, sans-serif', dy: -20 }}
+          />
           <XAxis
-            dataKey="date"
-            ticks={ticks}
-            tickFormatter={d => d.slice(0, 4)}
-            stroke="var(--text-secondary)"
-            tick={{ fontSize: 12 }}
+            dataKey="date" ticks={ticks} tickFormatter={d => d.slice(0, 4)}
+            axisLine={{ stroke: INK_SOFT }} tickLine={false} tick={axisTick} height={X_AXIS_HEIGHT}
           />
           <YAxis
-            stroke="var(--text-secondary)"
-            tick={{ fontSize: 12 }}
-            tickFormatter={v => `${v}pp`}
+            orientation="right" domain={[0, domainMax]} axisLine={false} tickLine={false}
+            tick={axisTick} width={48} tickCount={6}
           />
           <Tooltip
-            contentStyle={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              fontSize: '0.8rem',
-            }}
-            formatter={(val, name) => [`${val}pp`, name]}
-            labelFormatter={l => l}
+            {...tooltipStyle}
+            labelFormatter={monthLabel}
+            formatter={(val, name) => [`${val} bp`, name]}
+            itemSorter={item => -item.value}
           />
-          <Legend />
-          {/* Mark crisis period */}
-          <ReferenceLine x="2010-01-01" stroke="#ef444440" strokeDasharray="4 4" />
-          <ReferenceLine x="2012-07-01" stroke="#ef444440" strokeDasharray="4 4" />
-          {Object.keys(COUNTRY_COLORS).map(country => (
-            <Line
-              key={country}
-              type="monotone"
-              dataKey={country}
-              stroke={COUNTRY_COLORS[country]}
-              dot={false}
-              strokeWidth={1.5}
-              connectNulls
-            />
-          ))}
+          {order.map(country => {
+            const on = selected.includes(country)
+            return (
+              <Line
+                key={country}
+                type="linear"
+                dataKey={country}
+                stroke={on ? colorFor(country) : MUTED_LINE}
+                strokeWidth={on ? 2 : 1}
+                dot={false}
+                activeDot={on ? { r: 3.5, strokeWidth: 0 } : false}
+                connectNulls
+                isAnimationActive={false}
+                tooltipType={on ? undefined : 'none'}
+                label={on ? endLabel(country, colorFor(country), last[country], offsets[country]) : undefined}
+              />
+            )
+          })}
         </LineChart>
       </ResponsiveContainer>
-      <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '0.5rem' }}>
-        Dashed lines mark the 2010–2012 Eurozone sovereign debt crisis period.
-      </p>
-    </div>
+      <figcaption className="source">
+        10-year government bond yield minus the German Bund yield, monthly, in basis points.
+        Grey lines are the countries not highlighted. Source: FRED.
+      </figcaption>
+    </figure>
   )
 }

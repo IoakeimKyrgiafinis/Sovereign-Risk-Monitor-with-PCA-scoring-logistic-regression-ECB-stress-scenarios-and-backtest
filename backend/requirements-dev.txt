@@ -1,0 +1,4 @@
+# Test dependencies (the suite runs offline on synthetic data)
+-r requirements-export.txt
+pytest==9.1.1
+httpx==0.28.1

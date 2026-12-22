@@ -1,30 +1,69 @@
-* {
+*, *::before, *::after {
   margin: 0;
   padding: 0;
   box-sizing: border-box;
 }
 
 :root {
-  --bg-primary: #0f1117;
-  --bg-secondary: #1a1d27;
-  --bg-card: #1e2130;
-  --border: #2a2d3e;
-  --text-primary: #e2e8f0;
-  --text-secondary: #8892a4;
-  --accent-blue: #3b82f6;
-  --risk-low: #22c55e;
-  --risk-moderate: #f59e0b;
-  --risk-high: #ef4444;
+  --paper: #FAEDE4;
+  --paper-raised: #FFF8F2;
+  --paper-shade: #F1DDCF;
+  --ink: #1F1A17;
+  --ink-soft: #5E5550;
+  --rule: #CDB9AA;
+  --rule-strong: #1F1A17;
+  --claret: #8E1B2E;
+  --tier-low: #5F7C8E;
+  --tier-moderate: #B8741A;
+  --tier-high: #8E1B2E;
+
+  --serif: 'Source Serif 4 Variable', Georgia, 'Times New Roman', serif;
+  --sans: 'Public Sans', 'Helvetica Neue', Arial, sans-serif;
+
+  /* Type scale, roughly a 1.25 ratio from a 17px body */
+  --step--1: 0.8125rem;
+  --step-0: 1.0625rem;
+  --step-1: 1.3125rem;
+  --step-2: 1.625rem;
+  --step-4: clamp(2.25rem, 5vw, 3.25rem);
+
+  --measure: 66ch;
+  --page: 1120px;
 }
 
+html { -webkit-text-size-adjust: 100%; }
+
 body {
-  background-color: var(--bg-primary);
-  color: var(--text-primary);
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  background: var(--paper);
+  color: var(--ink);
+  font-family: var(--serif);
+  font-size: var(--step-0);
+  line-height: 1.6;
   min-height: 100vh;
+  -webkit-font-smoothing: antialiased;
 }
 
 h1, h2, h3 {
+  font-family: var(--serif);
   font-weight: 600;
-  letter-spacing: -0.02em;
+  line-height: 1.15;
+  font-optical-sizing: auto;
 }
+
+a { color: inherit; text-decoration-color: var(--rule); text-underline-offset: 3px; }
+a:hover { text-decoration-color: var(--claret); }
+
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+:focus-visible {
+  outline: 2px solid var(--claret);
+  outline-offset: 3px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition: none !important; animation: none !important; }
+}
+
+/* Numbers everywhere line up in columns */
+.num { font-family: var(--sans); font-variant-numeric: tabular-nums lining-nums; }
+.sans { font-family: var(--sans); }
