@@ -23,12 +23,12 @@ export function lastIndexes(rows, countries) {
 
 // Line-end labels sit where each line finishes; when lines end close together
 // the labels are pushed apart so they stay readable. Returns a pixel offset per country.
-export function labelOffsets(rows, countries, domainMax, plotHeight, gap = 15) {
+export function labelOffsets(rows, countries, domainMax, plotHeight, gap = 15, domainMin = 0) {
   const last = lastIndexes(rows, countries)
   const items = countries
     .filter(c => last[c] != null)
     .map(c => {
-      const natural = (1 - rows[last[c]][c] / domainMax) * plotHeight
+      const natural = (1 - (rows[last[c]][c] - domainMin) / (domainMax - domainMin)) * plotHeight
       return { c, natural, y: natural }
     })
     .sort((a, b) => a.natural - b.natural)
