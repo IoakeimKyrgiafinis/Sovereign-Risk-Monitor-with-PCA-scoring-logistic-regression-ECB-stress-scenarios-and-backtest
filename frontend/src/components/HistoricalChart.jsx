@@ -20,10 +20,14 @@ export default function HistoricalChart({ data }) {
   const countries = useMemo(() => Object.keys(data), [data])
   const rows = useMemo(() => mergeSeries(data, d => Math.round(d.spread * 100)), [data])
   const ticks = rows.filter(d => d.date.endsWith('-01-01') && Number(d.date.slice(0, 4)) % 2 === 1).map(d => d.date)
-  const maxValue = Math.max(...rows.flatMap(r => countries.map(c => r[c] ?? 0)))
-  const domainMax = Math.ceil(maxValue / 500) * 500
+  const values = rows.flatMap(r => countries.map(c => r[c] ?? 0))
+  const domainMax = Math.ceil(Math.max(...values) / 500) * 500
+  // A few spreads dip just below Germany's; keep the axis on round 500bp steps
+  const domainMin = Math.min(0, Math.floor(Math.min(...values) / 500) * 500)
+  const yTicks = []
+  for (let v = domainMin; v <= domainMax; v += 500) yTicks.push(v)
   const last = lastIndexes(rows, countries)
-  const offsets = labelOffsets(rows, selected, domainMax, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
+  const offsets = labelOffsets(rows, selected, domainMax - domainMin, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
 
   const toggle = c => setSelected(s => (s.includes(c) ? s.filter(x => x !== c) : [...s, c]))
   // Grey lines first, so the highlighted ones draw on top
@@ -46,8 +50,8 @@ export default function HistoricalChart({ data }) {
             axisLine={{ stroke: INK_SOFT }} tickLine={false} tick={axisTick} height={X_AXIS_HEIGHT}
           />
           <YAxis
-            orientation="right" domain={[0, domainMax]} axisLine={false} tickLine={false}
-            tick={axisTick} width={48} tickCount={6}
+            orientation="right" domain={[domainMin, domainMax]} ticks={yTicks} axisLine={false} tickLine={false}
+            tick={axisTick} width={48}
           />
           <Tooltip
             {...tooltipStyle}
