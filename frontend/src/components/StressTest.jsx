@@ -126,7 +126,7 @@ function ShockExplorer({ scores, meta }) {
         Hollow dots are today’s scores. Each country’s shock is the average shock times its beta, estimated
         from monthly spread changes since 2005. The widening is assumed to arrive over{' '}
         {stress.shock_months} months, so it also raises momentum and volatility. The explorer shocks spreads
-        only; the ECB scenarios also add debt and report the 12-month crisis signal.
+        only, while the ECB scenarios also add debt and report the 12-month crisis signal.
       </p>
     </div>
   )

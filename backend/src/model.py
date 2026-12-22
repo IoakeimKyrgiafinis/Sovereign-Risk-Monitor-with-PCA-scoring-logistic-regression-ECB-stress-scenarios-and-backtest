@@ -13,12 +13,12 @@ Two outputs per country-month:
    within the next 12 months, from a logistic regression trained on past
    crisis onsets. Months already inside a crisis are left out of training,
    because the question is whether a crisis is coming, not whether one is
-   under way. The probability is the regression's own output; it is not
+   under way. The probability is the regression's own output, and it is not
    blended with the score.
 
 Everything is fitted by `fit(features, as_of)` using only rows dated on or
 before `as_of`, with crisis labels limited to what was known by then. The live
-scores call it with the latest month; the backtest calls it for every month in
+scores call it with the latest month, and the backtest calls it for every month in
 turn, so each historical score uses only information available at the time.
 """
 from dataclasses import dataclass, field
@@ -117,7 +117,7 @@ def early_warning_labels(index: pd.MultiIndex, as_of, horizon: int = HORIZON_MON
       0   no onset within `horizon` months, and that whole window has passed
       NaN unknown yet, inside a crisis, or dated after `as_of`
 
-    Only episodes that had started by `as_of` are known; an episode still
+    Only episodes that had started by `as_of` are known, and an episode still
     running at `as_of` is treated as continuing to `as_of`.
     """
     asof_m = _month(as_of)
