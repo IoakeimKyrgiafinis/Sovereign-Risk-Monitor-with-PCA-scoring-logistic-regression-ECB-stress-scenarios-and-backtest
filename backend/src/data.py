@@ -148,12 +148,15 @@ def find_debt_series(country: str) -> list[str]:
     what it found so the ID can be added to DEBT_GDP_SERIES.
     """
     try:
-        hits = _fred().search(f"general government gross debt {country}")
+        hits = _fred().search(f"{country} government debt percent of GDP", limit=40)
     except Exception as e:
         print(f"FRED search for {country} debt/GDP failed: {e}")
         return []
     if hits is None or len(hits) == 0:
+        print(f"  FRED search, {country}: no results")
         return []
+    for sid, row in hits.head(8).iterrows():
+        print(f"  FRED search hit, {country}: {sid} | {row['title']} | {row['units']} | {row['frequency_short']}")
     title = hits["title"].str.lower()
     units = hits["units"].str.lower()
     ok = (
