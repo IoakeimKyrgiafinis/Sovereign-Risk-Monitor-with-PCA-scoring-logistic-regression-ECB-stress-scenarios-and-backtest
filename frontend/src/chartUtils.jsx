@@ -21,7 +21,7 @@ export function lastIndexes(rows, countries) {
   return out
 }
 
-// Line-end labels sit where each line finishes; when lines end close together
+// Line-end labels sit where each line finishes, and when lines end close together
 // the labels are pushed apart so they stay readable. Returns a pixel offset per country.
 export function labelOffsets(rows, countries, domainMax, plotHeight, gap = 15, domainMin = 0) {
   const last = lastIndexes(rows, countries)

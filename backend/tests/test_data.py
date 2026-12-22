@@ -44,7 +44,7 @@ def test_eurostat_jsonstat_is_parsed_by_country_and_year():
             "geo": {"category": {"index": {"BE": 0, "EL": 1}}},
             "time": {"category": {"index": {"2021": 0, "2022": 1, "2023": 2}}},
         },
-        # flat index = geo * 3 + time; EL 2021 missing
+        # flat index = geo * 3 + time, EL 2021 missing
         "value": {"0": 108.4, "1": 104.3, "2": 105.2, "4": 177.0, "5": 163.9},
     }
     df = parse_jsonstat(doc)

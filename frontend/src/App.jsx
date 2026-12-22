@@ -55,7 +55,7 @@ function writeBacktestLede(metrics) {
   const scorePart = lead == null
     ? `Scored in real time, the composite never reached the high tier before ${first.country}’s ${when} bailout request`
     : `Scored in real time, the composite reached the high tier ${lead >= win ? `${win} months or more` : `${lead} month${lead === 1 ? '' : 's'}`} before ${first.country}’s ${when} bailout request`
-  return `${scorePart}. The crisis probability could not help with that one, since no euro-area crisis had yet happened to learn from; it is judged on the crises that followed.`
+  return `${scorePart}. The crisis probability could not help with that one, since no euro-area crisis had yet happened to learn from, so it is judged on the crises that followed.`
 }
 
 const formatDate = iso =>
@@ -198,7 +198,7 @@ export default function App() {
               <p>
                 Yields are monthly OECD averages from FRED, so scores move once a month even though the site
                 rebuilds daily. Debt is Eurostat’s general government gross debt, used only once
-                published, but in its latest revised form. Six crises make a small sample; treat the
+                published, but in its latest revised form. Six crises make a small sample, so treat the
                 probability as a guide to relative risk.
               </p>
             </div>

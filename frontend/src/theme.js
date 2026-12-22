@@ -29,7 +29,7 @@ export const COUNTRY_COLORS = {
 
 export const colorFor = country => COUNTRY_COLORS[country] ?? '#5E5550'
 
-// Score bands; the same values are in meta.json (scoring.tiers) and src/model.py TIERS
+// Score bands, the same values are in meta.json (scoring.tiers) and src/model.py TIERS
 export const TIER_BOUNDS = { moderate: 30, high: 60 }
 export const tierFor = score =>
   score > TIER_BOUNDS.high ? 'High' : score > TIER_BOUNDS.moderate ? 'Moderate' : 'Low'

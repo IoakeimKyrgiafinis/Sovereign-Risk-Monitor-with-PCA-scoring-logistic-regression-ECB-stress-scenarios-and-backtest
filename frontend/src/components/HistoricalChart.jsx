@@ -22,7 +22,7 @@ export default function HistoricalChart({ data }) {
   const ticks = rows.filter(d => d.date.endsWith('-01-01') && Number(d.date.slice(0, 4)) % 2 === 1).map(d => d.date)
   const values = rows.flatMap(r => countries.map(c => r[c] ?? 0))
   const domainMax = Math.ceil(Math.max(...values) / 500) * 500
-  // A few spreads dip just below Germany's; keep the axis on round 500bp steps
+  // A few spreads dip just below Germany's, so keep the axis on round 500bp steps
   const domainMin = Math.min(0, Math.floor(Math.min(...values) / 100) * 100)
   const yTicks = []
   for (let v = 0; v <= domainMax; v += 500) yTicks.push(v)

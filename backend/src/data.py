@@ -31,7 +31,7 @@ FETCH_RETRIES = 5
 FETCH_BACKOFF_SECONDS = 5
 
 # Monitored countries. The four core countries (Netherlands, Belgium, Austria,
-# Finland) never had a sovereign crisis in the sample; they give the crisis
+# Finland) never had a sovereign crisis in the sample, and they give the crisis
 # model negative examples beyond France.
 COUNTRIES = [
     "Greece", "Italy", "Spain", "Portugal", "Ireland",
@@ -66,7 +66,7 @@ DEBT_GDP_SERIES = {
 }
 
 # Debt for year Y is first published in April of Y+1 (Eurostat's spring
-# excessive deficit procedure notification; the IMF April WEO follows it).
+# excessive deficit procedure notification, and the IMF April WEO follows it).
 # FRED dates annual values at 1 January of Y, so shifting by 15 months makes
 # each value visible only from April of the following year.
 DEBT_PUBLICATION_LAG_MONTHS = 15
@@ -123,7 +123,7 @@ def _fetch_series_cached(series_id: str, start: str) -> pd.Series:
 
 
 def fetch_series(series_id: str, start: str = START) -> pd.Series:
-    """Cached FRED fetch; returns a copy so callers can't mutate the cache."""
+    """Cached FRED fetch, returning a copy so callers can't mutate the cache."""
     return _fetch_series_cached(series_id, start).copy()
 
 
@@ -179,7 +179,7 @@ def parse_jsonstat(doc: dict, dim: str = "geo") -> pd.DataFrame:
     cats = {d: (c if isinstance(c, dict) else {code: i for i, code in enumerate(c)}) for d, c in cats.items()}
     for d, size in zip(ids, sizes):
         if d not in (dim, "time") and size != 1:
-            raise ValueError(f"Eurostat response has {size} categories for {d}; expected 1")
+            raise ValueError(f"Eurostat response has {size} categories for {d}, expected 1")
     strides = [1] * len(ids)
     for k in range(len(ids) - 2, -1, -1):
         strides[k] = strides[k + 1] * sizes[k + 1]
@@ -249,7 +249,7 @@ def get_debt_gdp_imf(countries: list[str], start: str = START) -> pd.DataFrame:
 def get_debt_gdp(start: str = START) -> pd.DataFrame:
     """
     Annual debt/GDP per country, dated 1 January of the reference year.
-    Eurostat for every country; countries it is missing fall back to the IMF
+    Eurostat for every country, and countries it is missing fall back to the IMF
     series on FRED. Countries with neither are dropped with a warning.
     """
     try:
@@ -257,7 +257,7 @@ def get_debt_gdp(start: str = START) -> pd.DataFrame:
         debt = debt.loc[:, debt.notna().sum() >= 5]
         print(f"Debt/GDP from Eurostat for: {', '.join(debt.columns)}")
     except Exception as e:
-        print(f"Warning: {e}; falling back to IMF data on FRED")
+        print(f"Warning: {e}, falling back to IMF data on FRED")
         debt = pd.DataFrame()
     missing = [c for c in COUNTRIES if c not in debt.columns]
     if missing:

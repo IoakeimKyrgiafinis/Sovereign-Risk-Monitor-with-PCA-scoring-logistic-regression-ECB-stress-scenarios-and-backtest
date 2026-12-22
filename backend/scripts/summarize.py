@@ -30,7 +30,7 @@ def main(data_dir: str) -> None:
 
     s = meta["scoring"]
     out.append("Weights: " + ", ".join(f"{k} {v:.3f}" for k, v in s["weights"].items())
-               + f"; market share {s['market_weight_share']:.0%}; PC1 explains {s['pca_explained_variance']:.0%}\n")
+               + f", market share {s['market_weight_share']:.0%}, PC1 explains {s['pca_explained_variance']:.0%}\n")
 
     out.append("### Current scores\n\n| Country | Spread bp | Debt % GDP | Score | Tier | Crisis in 12m |\n|---|---|---|---|---|---|")
     for r in sorted(scores, key=lambda r: -r["risk_score"]):

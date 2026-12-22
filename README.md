@@ -24,7 +24,7 @@ Each country gets a composite risk score (0–100) and a probability that a sove
 | Series | Source | Frequency |
 |---|---|---|
 | 10Y government bond yields | OECD via FRED (`IRLTLT01xxM156N`) | Monthly averages |
-| General government consolidated gross debt, % of GDP (Maastricht) | Eurostat `gov_10dd_edpt1`; IMF WEO via FRED as fallback | Annual |
+| General government consolidated gross debt, % of GDP (Maastricht) | Eurostat `gov_10dd_edpt1`, IMF WEO via FRED as fallback | Annual |
 
 Spreads are measured over Germany. The yields are monthly averages published a few weeks after month end. The site rebuilds every day, but the scores only change when a new month is published.
 
@@ -36,7 +36,7 @@ Debt comes from Eurostat for all ten countries, since FRED carries the IMF debt 
 | Spread | 10Y yield minus the German 10Y yield, pp |
 | Debt/GDP | General government gross debt, % of GDP, as published |
 | Spread volatility | Annualised standard deviation of monthly spread changes over 12 months |
-| Spread momentum | Change in the spread over 6 months; positive means widening |
+| Spread momentum | Change in the spread over 6 months, positive means widening |
 
 Three of the four indicators are calculated from the spread. The composite is therefore about **75% market signal and 25% fiscal**, and should be read that way.
 
