@@ -10,10 +10,11 @@
     "preview": "vite preview"
   },
   "dependencies": {
+    "@fontsource-variable/source-serif-4": "^5.3.2",
+    "@fontsource/public-sans": "^5.3.1",
     "axios": "^1.20.0",
     "react": "^19.2.8",
     "react-dom": "^19.2.8",
-    "react-simple-maps": "^5.0.5",
     "recharts": "^3.10.1"
   },
   "devDependencies": {

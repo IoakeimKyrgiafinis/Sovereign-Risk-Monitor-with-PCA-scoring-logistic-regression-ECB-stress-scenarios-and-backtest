@@ -1,207 +1,130 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { getBacktest } from '../api/client'
 import {
-  LineChart, Line, XAxis, YAxis, Tooltip,
-  ResponsiveContainer, ReferenceLine, Legend
+  LineChart, Line, XAxis, YAxis, Tooltip, ResponsiveContainer,
+  ReferenceLine, CartesianGrid,
 } from 'recharts'
-
-const COUNTRY_COLORS = {
-  Greece:   '#ef4444',
-  Italy:    '#f59e0b',
-  Spain:    '#3b82f6',
-  Portugal: '#8b5cf6',
-  France:   '#06b6d4',
-  Ireland:  '#22c55e',
-}
+import CountryToggles from './CountryToggles'
+import { mergeSeries, lastIndexes, labelOffsets, endLabel } from '../chartUtils'
+import {
+  COUNTRIES, COUNTRY_COLORS, GRID, INK, INK_SOFT, RULE, TIER_BOUNDS,
+  axisTick, tooltipStyle, monthLabel,
+} from '../theme'
 
 const CRISIS_EVENTS = [
-  { date: '2010-05-01', label: 'Greece bailout' },
-  { date: '2010-11-01', label: 'Ireland bailout' },
-  { date: '2011-04-01', label: 'Portugal bailout' },
-  { date: '2012-07-01', label: 'Draghi "whatever it takes"' },
-  { date: '2015-01-01', label: 'Greece referendum' },
+  { date: '2010-05-01', label: 'Greek bailout' },
+  { date: '2010-11-01', label: 'Irish bailout' },
+  { date: '2011-04-01', label: 'Portuguese bailout' },
+  { date: '2012-07-01', label: '“Whatever it takes”' },
+  { date: '2015-01-01', label: 'Greek snap election' },
 ]
 
+const METRICS = [
+  { id: 'risk_score', label: 'Risk score', unit: '' },
+  { id: 'crisis_probability', label: 'Crisis probability', unit: '%' },
+]
+
+const HEIGHT = 400
+const MARGIN = { top: 64, right: 72, bottom: 0, left: 0 }
+const X_AXIS_HEIGHT = 28
+
+// Event labels are stacked in three rows so neighbouring events don't overlap
+function EventLabel({ viewBox, value, row }) {
+  if (!viewBox) return null
+  const y = MARGIN.top - 50 + row * 15
+  return (
+    <g>
+      <line x1={viewBox.x} x2={viewBox.x} y1={y + 3} y2={viewBox.y} stroke={RULE} />
+      <text x={viewBox.x + 4} y={y} fill={INK} fontSize={11.5} fontFamily="Public Sans, sans-serif">
+        {value}
+      </text>
+    </g>
+  )
+}
+
 export default function Backtest() {
-  const [data, setData]         = useState(null)
-  const [loading, setLoading]   = useState(true)
+  const [data, setData] = useState(null)
+  const [error, setError] = useState(null)
   const [selected, setSelected] = useState(['Greece', 'Italy', 'Ireland'])
-  const [metric, setMetric]     = useState('risk_score')
+  const [metric, setMetric] = useState('risk_score')
 
   useEffect(() => {
-    getBacktest().then(res => {
-      setData(res.data.data)
-      setLoading(false)
-    })
+    getBacktest()
+      .then(res => setData(res.data.data))
+      .catch(err => setError(err.message))
   }, [])
 
-  if (loading) return (
-    <div style={{
-      background: 'var(--bg-card)',
-      border: '1px solid var(--border)',
-      borderRadius: '12px',
-      padding: '2rem',
-      color: 'var(--text-secondary)',
-      fontSize: '0.875rem',
-    }}>
-      Loading historical risk scores...
-    </div>
-  )
+  const rows = useMemo(() => (data ? mergeSeries(data, d => d[metric]) : []), [data, metric])
 
-  // Merge all country series by date
-  const allDates = new Set()
-  Object.values(data).forEach(series =>
-    series.forEach(d => allDates.add(d.date))
-  )
+  if (error) return <p className="source">The backtest file didn’t load ({error}). The rest of the page is unaffected.</p>
+  if (!data) return <p className="source">Loading the historical scores…</p>
 
-  const chartData = Array.from(allDates).sort().map(date => {
-    const point = { date }
-    Object.entries(data).forEach(([country, series]) => {
-      const match = series.find(d => d.date === date)
-      if (match) point[country] = match[metric]
-    })
-    return point
-  })
-
-  const ticks = chartData
-    .filter(d => d.date.endsWith('-01-01'))
-    .map(d => d.date)
-
-  const toggleCountry = (country) => {
-    setSelected(prev =>
-      prev.includes(country)
-        ? prev.filter(c => c !== country)
-        : [...prev, country]
-    )
-  }
+  const ticks = rows.filter(d => d.date.endsWith('-01-01') && Number(d.date.slice(0, 4)) % 2 === 1).map(d => d.date)
+  const last = lastIndexes(rows, COUNTRIES)
+  const offsets = labelOffsets(rows, selected, 100, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
+  const unit = METRICS.find(m => m.id === metric).unit
+  const toggle = c => setSelected(s => (s.includes(c) ? s.filter(x => x !== c) : [...s, c]))
 
   return (
-    <div style={{
-      background: 'var(--bg-card)',
-      border: '1px solid var(--border)',
-      borderRadius: '12px',
-      padding: '1.5rem',
-    }}>
-
-      {/* Controls */}
-      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.25rem', flexWrap: 'wrap', gap: '1rem' }}>
-        
-        {/* Country toggles */}
-        <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap' }}>
-          {Object.keys(COUNTRY_COLORS).map(country => (
-            <button
-              key={country}
-              onClick={() => toggleCountry(country)}
-              style={{
-                padding: '0.3rem 0.75rem',
-                borderRadius: '6px',
-                border: `1px solid ${selected.includes(country) ? COUNTRY_COLORS[country] : 'var(--border)'}`,
-                background: selected.includes(country) ? `${COUNTRY_COLORS[country]}20` : 'transparent',
-                color: selected.includes(country) ? COUNTRY_COLORS[country] : 'var(--text-secondary)',
-                cursor: 'pointer',
-                fontSize: '0.8rem',
-                fontWeight: selected.includes(country) ? 600 : 400,
-                transition: 'all 0.15s',
-              }}
-            >
-              {country}
-            </button>
-          ))}
-        </div>
-
-        {/* Metric toggle */}
-        <div style={{ display: 'flex', gap: '0.5rem' }}>
-          {[
-            { id: 'risk_score', label: 'Risk Score' },
-            { id: 'crisis_probability', label: 'Crisis Probability' },
-          ].map(m => (
-            <button
-              key={m.id}
-              onClick={() => setMetric(m.id)}
-              style={{
-                padding: '0.3rem 0.75rem',
-                borderRadius: '6px',
-                border: '1px solid',
-                borderColor: metric === m.id ? 'var(--accent-blue)' : 'var(--border)',
-                background: metric === m.id ? 'var(--accent-blue)20' : 'transparent',
-                color: metric === m.id ? 'var(--accent-blue)' : 'var(--text-secondary)',
-                cursor: 'pointer',
-                fontSize: '0.8rem',
-                transition: 'all 0.15s',
-              }}
-            >
+    <figure>
+      <div className="controls">
+        <CountryToggles selected={selected} onToggle={toggle} />
+        <div className="toggle-group" role="group" aria-label="Measure">
+          {METRICS.map(m => (
+            <button key={m.id} type="button" className="toggle" aria-pressed={metric === m.id} onClick={() => setMetric(m.id)}>
               {m.label}
             </button>
           ))}
         </div>
       </div>
 
-      {/* Chart */}
-      <ResponsiveContainer width="100%" height={360}>
-        <LineChart data={chartData}>
+      <ResponsiveContainer width="100%" height={HEIGHT}>
+        <LineChart data={rows} margin={MARGIN}>
+          <CartesianGrid vertical={false} stroke={GRID} />
           <XAxis
-            dataKey="date"
-            ticks={ticks}
-            tickFormatter={d => d.slice(0, 4)}
-            stroke="var(--text-secondary)"
-            tick={{ fontSize: 12 }}
+            dataKey="date" ticks={ticks} tickFormatter={d => d.slice(0, 4)}
+            axisLine={{ stroke: INK_SOFT }} tickLine={false} tick={axisTick} height={X_AXIS_HEIGHT}
           />
           <YAxis
-            domain={[0, 100]}
-            stroke="var(--text-secondary)"
-            tick={{ fontSize: 12 }}
-            tickFormatter={v => metric === 'crisis_probability' ? `${v}%` : v}
+            orientation="right" domain={[0, 100]} ticks={[0, 20, 40, 60, 80, 100]}
+            axisLine={false} tickLine={false} tick={axisTick} width={48}
+            tickFormatter={v => `${v}${unit}`}
           />
-          <Tooltip
-            contentStyle={{
-              background: 'var(--bg-secondary)',
-              border: '1px solid var(--border)',
-              borderRadius: '8px',
-              fontSize: '0.8rem',
-            }}
-            formatter={(val, name) => [
-              metric === 'crisis_probability' ? `${val.toFixed(1)}%` : val.toFixed(1),
-              name
-            ]}
-            labelFormatter={l => l}
-          />
-
-          {/* Crisis event reference lines */}
-          {CRISIS_EVENTS.map(event => (
+          {metric === 'risk_score' && [TIER_BOUNDS.moderate, TIER_BOUNDS.high].map(v => (
             <ReferenceLine
-              key={event.date}
-              x={event.date}
-              stroke="#ef444450"
-              strokeDasharray="4 4"
-              label={{
-                value: event.label,
-                position: 'top',
-                fontSize: 9,
-                fill: '#ef4444',
-              }}
+              key={v} y={v} stroke={INK_SOFT} strokeDasharray="2 3"
+              label={{ value: v === TIER_BOUNDS.high ? 'High' : 'Moderate', position: 'insideBottomLeft', fill: INK_SOFT, fontSize: 11.5, fontFamily: 'Public Sans, sans-serif' }}
             />
           ))}
-
-          {/* Country lines */}
+          {CRISIS_EVENTS.map((e, i) => (
+            <ReferenceLine key={e.date} x={e.date} stroke={RULE} label={<EventLabel value={e.label} row={i % 3} />} />
+          ))}
+          <Tooltip
+            {...tooltipStyle}
+            labelFormatter={monthLabel}
+            formatter={(val, name) => [`${val.toFixed(1)}${unit}`, name]}
+            itemSorter={item => -item.value}
+          />
           {selected.map(country => (
             <Line
               key={country}
-              type="monotone"
+              type="linear"
               dataKey={country}
               stroke={COUNTRY_COLORS[country]}
-              dot={false}
               strokeWidth={2}
+              dot={false}
+              activeDot={{ r: 3.5, strokeWidth: 0 }}
               connectNulls
+              isAnimationActive={false}
+              label={endLabel(country, COUNTRY_COLORS[country], last[country], offsets[country])}
             />
           ))}
         </LineChart>
       </ResponsiveContainer>
-
-      <p style={{ fontSize: '0.75rem', color: 'var(--text-secondary)', marginTop: '1rem' }}>
-        Historical risk scores computed using the fitted PCA-weighted model and logistic regression.
-        Dashed lines mark official crisis events. The model flagged Greece as High risk from late 2009 -
-        May 2010.
-      </p>
-    </div>
+      <figcaption className="source">
+        Each month’s indicators are scored with the model fitted on the full 2005–present sample.
+        Dotted lines mark the tier boundaries; vertical lines mark official crisis events.
+      </figcaption>
+    </figure>
   )
 }
