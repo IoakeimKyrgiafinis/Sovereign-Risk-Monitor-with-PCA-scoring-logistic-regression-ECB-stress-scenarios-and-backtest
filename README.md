@@ -10,7 +10,7 @@ Each country gets a composite risk score (0–100) and a probability that a sove
 
 ## What it does
 
-- **Current risk scores.** A composite 0–100 score per country with Low / Moderate / High tiers, plus a 12-month crisis probability.
+- **Current risk scores.** A composite 0–100 score per country with Low / Moderate / High tiers, plus a 12-month crisis signal (No signal / Watch / Warning) derived from the crisis probability.
 - **Historical spreads.** 10-year spreads over German Bunds since 2005.
 - **Real-time backtest.** Every month since 2007 is scored by a model refitted that month on data available at the time, with out-of-sample AUC, Brier score, calibration and the lead time before each crisis.
 - **Shock explorer.** Widen the average euro-area spread from 0 to 500bp and see which countries change tier. Each country moves by its own beta, and the shock feeds into momentum and volatility.
@@ -91,7 +91,7 @@ The crisis model can only exist once a crisis has happened. So it starts in Apri
 The shock explorer in the browser uses the same rules. Bounds, weights, tiers, betas and recent spread changes all come from `meta.json`. `shared/scoring_cases.json` is a fixture that both the Python tests and `frontend/src/scoring.test.js` check, so the two implementations can't drift apart.
 
 ### Limitations
-- Six crisis episodes is a small sample. Out of sample, the probability ranks risk well but has run too high: its Brier score has been worse than a base-rate forecast. Read it as a ranking of relative risk, not as literal odds. The backtest section on the site reports the current figures.
+- Six crisis episodes is a small sample. Out of sample, the probability ranks risk well but has run too high: its Brier score has been worse than a base-rate forecast. Read it as a ranking of relative risk, not as literal odds. For that reason the site shows it as a signal outside the backtest section: no signal under 10%, watch from 10%, warning from 40% (round thresholds set in advance, not fitted). The backtest section keeps the exact figures next to the calibration table.
 - Global stress in 2008–09 pushed most countries into the moderate or high tier, which flatters lead times and lowers the precision of high-tier warnings.
 - Crisis dates are a judgement call. Alternative datings, such as market-stress onsets instead of programme requests, would change the labels.
 - Debt figures are the latest revised versions, not the vintages available at the time.

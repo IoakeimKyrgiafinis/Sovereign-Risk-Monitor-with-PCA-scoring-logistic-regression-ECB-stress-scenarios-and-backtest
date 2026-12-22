@@ -54,3 +54,19 @@ export const monthLabel = iso =>
   new Date(iso + 'T00:00:00Z').toLocaleDateString('en-GB', { month: 'short', year: 'numeric', timeZone: 'UTC' })
 
 export const bp = pp => Math.round(pp * 100)
+
+// The 12-month crisis probability is shown as a signal rather than a percentage
+// outside the backtest section: the backtest shows the exact figures run too
+// high, so they support a ranking but not precise odds. Thresholds are round
+// numbers chosen in advance, not fitted to the backtest.
+export const SIGNAL_BANDS = [
+  { min: 40, label: 'Warning' },
+  { min: 10, label: 'Watch' },
+  { min: 0, label: 'No signal' },
+]
+
+export const crisisSignal = pct =>
+  pct == null ? null : SIGNAL_BANDS.find(b => pct >= b.min).label
+
+export const SIGNAL_HELP =
+  'Model probability that a sovereign crisis starts within 12 months: under 10% is no signal, 10–40% is watch, 40% or more is warning. Exact figures are in the backtest section.'
