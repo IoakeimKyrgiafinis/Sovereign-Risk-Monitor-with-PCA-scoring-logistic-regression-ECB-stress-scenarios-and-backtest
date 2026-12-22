@@ -23,11 +23,11 @@ export default function HistoricalChart({ data }) {
   const values = rows.flatMap(r => countries.map(c => r[c] ?? 0))
   const domainMax = Math.ceil(Math.max(...values) / 500) * 500
   // A few spreads dip just below Germany's; keep the axis on round 500bp steps
-  const domainMin = Math.min(0, Math.floor(Math.min(...values) / 500) * 500)
+  const domainMin = Math.min(0, Math.floor(Math.min(...values) / 100) * 100)
   const yTicks = []
-  for (let v = domainMin; v <= domainMax; v += 500) yTicks.push(v)
+  for (let v = 0; v <= domainMax; v += 500) yTicks.push(v)
   const last = lastIndexes(rows, countries)
-  const offsets = labelOffsets(rows, selected, domainMax - domainMin, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
+  const offsets = labelOffsets(rows, selected, domainMax, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT, 15, domainMin)
 
   const toggle = c => setSelected(s => (s.includes(c) ? s.filter(x => x !== c) : [...s, c]))
   // Grey lines first, so the highlighted ones draw on top
