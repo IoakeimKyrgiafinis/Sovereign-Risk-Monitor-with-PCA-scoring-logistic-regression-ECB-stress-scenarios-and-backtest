@@ -141,6 +141,37 @@ def _fetch_first(series_ids: list[str], start: str) -> tuple[str, pd.Series]:
     raise RuntimeError("; ".join(errors))
 
 
+def find_debt_series(country: str) -> list[str]:
+    """
+    Search FRED for an annual general government gross debt series in % of GDP
+    for `country`. Used only when the listed IDs fail; the build log prints
+    what it found so the ID can be added to DEBT_GDP_SERIES.
+    """
+    try:
+        hits = _fred().search(f"general government gross debt {country}")
+    except Exception as e:
+        print(f"FRED search for {country} debt/GDP failed: {e}")
+        return []
+    if hits is None or len(hits) == 0:
+        return []
+    title = hits["title"].str.lower()
+    units = hits["units"].str.lower()
+    ok = (
+        title.str.contains("gross debt")
+        & title.str.contains(country.lower())
+        & units.str.contains("percent of gdp")
+        & hits["frequency_short"].eq("A")
+    )
+    found = hits[ok].copy()
+    # Prefer the IMF WEO family the other countries use, then the longest history
+    found["imf"] = found.index.str.startswith("GGGDT")
+    found = found.sort_values(["imf", "observation_start"], ascending=[False, True])
+    for sid, row in found.head(5).iterrows():
+        print(f"  FRED search, {country}: {sid} | {row['title']} | {row['units']} | "
+              f"{str(row['observation_start'])[:4]}-{str(row['observation_end'])[:4]}")
+    return list(found.index)
+
+
 # ── Raw downloads ────────────────────────────────────────────
 
 def get_bond_yields(start: str = START) -> pd.DataFrame:
@@ -168,11 +199,19 @@ def get_debt_gdp(start: str = START) -> pd.DataFrame:
     for country, ids in DEBT_GDP_SERIES.items():
         try:
             sid, series = _fetch_first(ids, early)
-            if len(ids) > 1:
-                print(f"{country} debt/GDP: using FRED series {sid}")
-            data[country] = series
         except Exception as e:
-            print(f"Warning: dropping {country}, no debt/GDP series downloaded ({e})")
+            print(f"{country} debt/GDP: listed IDs failed ({e}); searching FRED")
+            found = [f for f in find_debt_series(country) if f not in ids]
+            try:
+                sid, series = _fetch_first(found, early) if found else (None, None)
+            except Exception as e2:
+                sid, series = None, None
+                print(f"  search results failed too: {e2}")
+            if series is None:
+                print(f"Warning: dropping {country}, no debt/GDP series found")
+                continue
+            print(f"{country} debt/GDP: using FRED series {sid} found by search; add it to DEBT_GDP_SERIES")
+        data[country] = series
     df = pd.DataFrame(data)
     df.index.name = "date"
     return df
