@@ -35,6 +35,10 @@ jobs:
           FRED_API_KEY: ${{ secrets.FRED_API_KEY }}
         run: python export_static.py ../frontend/public/data 2>&1 | tee ../export-log.txt
 
+      - name: Summarise the results
+        working-directory: backend
+        run: python -m scripts.summarize ../frontend/public/data | tee -a "$GITHUB_STEP_SUMMARY"
+
       - uses: actions/setup-node@v4
         with:
           node-version: 22
