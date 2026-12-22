@@ -118,9 +118,10 @@ export default function App() {
           <div className="section-head">
             <h2 id="h-scores">Where each country stands</h2>
             <p>
-              A composite score from 0 to 100, built from four indicators, and the model’s
-              probability that a sovereign crisis starts within the next 12 months. Above 30 counts as
-              moderate risk and above 60 as high.
+              A composite score from 0 to 100, built from four indicators: above 30 counts as moderate
+              risk and above 60 as high. The crisis signal shows how likely the model thinks a sovereign
+              crisis is to start within 12 months, in bands rather than percentages, because the backtest
+              shows its exact figures have run too high.
             </p>
           </div>
           <ScoreTable scores={scores} />
@@ -187,8 +188,9 @@ export default function App() {
               <p>
                 A logistic regression predicts whether a crisis starts within 12 months. It learns from the
                 months before six crisis onsets, from Greece’s 2010 bailout request to its 2015 capital
-                controls, and leaves out months already inside a crisis. The figure shown is the
-                regression’s own probability, checked for calibration in the backtest.
+                controls, and leaves out months already inside a crisis. The figure is the
+                regression’s own probability. Its exact values have run too high in the backtest, so outside
+                that section it is shown as a signal: no signal under 10%, watch from 10%, warning from 40%.
               </p>
             </div>
             <div>

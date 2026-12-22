@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { getStressTest } from '../api/client'
 import ScoreTrack, { TrackScale } from './ScoreTrack'
 import { applyShock, riskScore, tierFor } from '../scoring'
+import Signal from './Signal'
+import { crisisSignal, SIGNAL_HELP } from '../theme'
 
 const MAX_SHOCK = 500
 
@@ -124,7 +126,7 @@ function ShockExplorer({ scores, meta }) {
         Hollow dots are today’s scores. Each country’s shock is the average shock times its beta, estimated
         from monthly spread changes since 2005. The widening is assumed to arrive over{' '}
         {stress.shock_months} months, so it also raises momentum and volatility. The explorer shocks spreads
-        only; the ECB scenarios also add debt and report the crisis probability.
+        only; the ECB scenarios also add debt and report the 12-month crisis signal.
       </p>
     </div>
   )
@@ -148,7 +150,6 @@ function ScenarioAnalysis({ scenarios }) {
   }
 
   const rows = result ? [...result.data].sort((a, b) => b.risk_score - a.risk_score) : []
-  const prob = p => (p == null ? '–' : p > 99 ? '>99%' : p < 1 ? '<1%' : `${Math.round(p)}%`)
 
   return (
     <div>
@@ -175,7 +176,7 @@ function ScenarioAnalysis({ scenarios }) {
                 <th scope="col">Today</th>
                 <th scope="col">Stressed</th>
                 <th scope="col">Tier</th>
-                <th scope="col">Crisis within 12 months</th>
+                <th scope="col" title={SIGNAL_HELP}>12-month crisis signal</th>
               </tr>
             </thead>
             <tbody>
@@ -190,11 +191,9 @@ function ScenarioAnalysis({ scenarios }) {
                     {r.label_changed ? `${r.risk_label}, from ${r.baseline_label.toLowerCase()}` : r.risk_label}
                   </td>
                   <td>
-                    {r.crisis_probability == null ? '–' : (
-                      <>{r.label_changed || r.crisis_probability !== r.baseline_probability
-                        ? <><span className="quiet">{prob(r.baseline_probability)} → </span>{prob(r.crisis_probability)}</>
-                        : prob(r.crisis_probability)}</>
-                    )}
+                    {crisisSignal(r.crisis_probability) !== crisisSignal(r.baseline_probability)
+                      ? <><Signal pct={r.baseline_probability} /><span className="quiet"> → </span><Signal pct={r.crisis_probability} /></>
+                      : <Signal pct={r.crisis_probability} />}
                   </td>
                 </tr>
               ))}
