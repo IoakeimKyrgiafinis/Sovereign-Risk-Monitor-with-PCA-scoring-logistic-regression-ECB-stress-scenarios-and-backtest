@@ -91,7 +91,8 @@ The crisis model can only exist once a crisis has happened. So it starts in Apri
 The shock explorer in the browser uses the same rules. Bounds, weights, tiers, betas and recent spread changes all come from `meta.json`. `shared/scoring_cases.json` is a fixture that both the Python tests and `frontend/src/scoring.test.js` check, so the two implementations can't drift apart.
 
 ### Limitations
-- Six crisis episodes is a small sample. Treat the probability as a guide to relative risk rather than a precise forecast.
+- Six crisis episodes is a small sample. Out of sample, the probability ranks risk well but has run too high: its Brier score has been worse than a base-rate forecast. Read it as a ranking of relative risk, not as literal odds. The backtest section on the site reports the current figures.
+- Global stress in 2008–09 pushed most countries into the moderate or high tier, which flatters lead times and lowers the precision of high-tier warnings.
 - Crisis dates are a judgement call. Alternative datings, such as market-stress onsets instead of programme requests, would change the labels.
 - Debt figures are the latest revised versions, not the vintages available at the time.
 - The weights and scaling move slowly as history accumulates. Early backtest years rest on a short, calm history, which inflates scores in 2008.

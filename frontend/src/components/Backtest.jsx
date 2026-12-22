@@ -87,7 +87,9 @@ function Scorecard({ metrics }) {
           <p>
             <strong>Accuracy.</strong> Its Brier score is {fmt(p.brier, 3)}, against {fmt(p.brier_base_rate, 3)} for
             always predicting the base rate of {pct(p.base_rate)}
-            {p.brier_skill != null && <>, a skill score of {fmt(p.brier_skill)}</>}. The composite score was in
+            {p.brier_skill != null && <>, a skill score of {fmt(p.brier_skill)}</>}.
+            {p.brier_skill != null && p.brier_skill < 0 && <> That is worse than the base rate: the probabilities run too high, so read them as a ranking of risk rather than as literal odds.</>}
+            {' '}The composite score was in
             the high tier in {pct(metrics.score?.high_tier_hit_rate)} of the months before a crisis and in{' '}
             {pct(metrics.score?.high_tier_false_alarm_rate)} of calm months.
           </p>
