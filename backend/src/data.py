@@ -149,6 +149,19 @@ def find_debt_series(country: str) -> list[str]:
     """
     try:
         hits = _fred().search(f"{country} government debt percent of GDP", limit=40)
+        # Discovery: Eurostat-style consolidated debt series and date ranges
+        for q in (f"general government consolidated gross debt {country}", f"Maastricht debt {country}"):
+            try:
+                extra = _fred().search(q, limit=15)
+            except Exception:
+                extra = None
+            if extra is not None and len(extra):
+                for sid, row in extra.head(6).iterrows():
+                    print(f"  FRED search extra, {country}: {sid} | {row['title']} | {row['units']} | "
+                          f"{row['frequency_short']} | {str(row['observation_start'])[:7]}-{str(row['observation_end'])[:7]}")
+        if hits is not None and len(hits):
+            for sid, row in hits.head(2).iterrows():
+                print(f"  range {sid}: {str(row['observation_start'])[:7]}-{str(row['observation_end'])[:7]}")
     except Exception as e:
         print(f"FRED search for {country} debt/GDP failed: {e}")
         return []
