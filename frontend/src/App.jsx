@@ -1,10 +1,10 @@
 import { useEffect, useState } from 'react'
-import { getScores, getHistoricalSpreads, getScenarios, getMeta } from './api/client'
+import { getScores, getHistoricalSpreads, getScenarios, getMeta, getMetrics } from './api/client'
 import ScoreTable from './components/ScoreTable'
 import StressTest from './components/StressTest'
 import HistoricalChart from './components/HistoricalChart'
 import Backtest from './components/Backtest'
-import { bp } from './theme'
+import { bp, monthLabel } from './theme'
 import './App.css'
 
 const REPO_URL = 'https://github.com/IoakeimKyrgiafinis/Sovereign-Risk-Monitor-with-PCA-scoring-logistic-regression-ECB-stress-scenarios-and-backtest'
@@ -45,6 +45,19 @@ function writeLede(scores) {
   return { headline, standfirst: parts.join(' ') }
 }
 
+// Backtest standfirst, written from the real-time results for the first crisis
+function writeBacktestLede(metrics) {
+  const first = metrics?.episodes?.[0]
+  if (!first) return 'The same model run back over every month since 2007, refitted each month on the data available at the time.'
+  const when = monthLabel(first.onset)
+  const win = metrics.lead_window_months ?? 24
+  const lead = first.lead_months_high
+  const scorePart = lead == null
+    ? `Scored in real time, the composite never reached the high tier before ${first.country}’s ${when} bailout request`
+    : `Scored in real time, the composite reached the high tier ${lead >= win ? `${win} months or more` : `${lead} month${lead === 1 ? '' : 's'}`} before ${first.country}’s ${when} bailout request`
+  return `${scorePart}. The crisis probability could not help with that one, since no euro-area crisis had yet happened to learn from; it is judged on the crises that followed.`
+}
+
 const formatDate = iso =>
   new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric' })
 
@@ -53,6 +66,7 @@ export default function App() {
   const [historical, setHistorical] = useState({})
   const [scenarios, setScenarios] = useState([])
   const [meta, setMeta] = useState(null)
+  const [metrics, setMetrics] = useState(null)
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
@@ -66,6 +80,8 @@ export default function App() {
       })
       .catch(err => setError(err.message))
       .finally(() => setLoading(false))
+    // Metrics are optional: the page still works without them
+    getMetrics().then(res => setMetrics(res.data.data)).catch(() => setMetrics(null))
   }, [])
 
   if (loading) return <p className="status">Loading the latest scores…</p>
@@ -87,8 +103,8 @@ export default function App() {
         <div className="masthead-bar">
           <span className="masthead-name">Sovereign Risk Monitor</span>
           <span>
-            {meta ? <>Updated {formatDate(meta.generated_at)}</> : 'Updated daily'}
-            {meta?.latest_observation && <>, with market data to {formatDate(meta.latest_observation)}</>}
+            {meta ? <>Rebuilt {formatDate(meta.generated_at)}</> : 'Rebuilt daily'}
+            {meta?.latest_observation && <>. Market data is monthly; latest month {monthLabel(meta.latest_observation)}</>}
           </span>
         </div>
         <div className="lede">
@@ -102,7 +118,8 @@ export default function App() {
           <div className="section-head">
             <h2 id="h-scores">Where each country stands</h2>
             <p>
-              A composite score from 0 to 100, built from four indicators. Above 30 counts as
+              A composite score from 0 to 100, built from four indicators, and the model’s
+              probability that a sovereign crisis starts within the next 12 months. Above 30 counts as
               moderate risk and above 60 as high.
             </p>
           </div>
@@ -124,23 +141,21 @@ export default function App() {
         <section className="section" aria-labelledby="h-backtest">
           <div className="section-head">
             <h2 id="h-backtest">Would the model have seen the crisis coming?</h2>
-            <p>
-              The same model run back over every month since 2005. It puts Greece in the high-risk
-              tier from late 2009, months before the first bailout in May 2010.
-            </p>
+            <p>{writeBacktestLede(metrics)}</p>
           </div>
-          <Backtest />
+          <Backtest metrics={metrics} episodes={meta?.crisis_episodes ?? []} />
         </section>
 
         <section className="section" aria-labelledby="h-stress">
           <div className="section-head">
             <h2 id="h-stress">How much stress before a country changes tier</h2>
             <p>
-              Widen every spread at once and watch the scores move, or run the four formal scenarios,
-              from a 2018-style selloff to a replay of the 2012 crisis peak.
+              Widen euro-area spreads and watch the scores move, with each country hit in proportion to
+              how its spread has historically moved with the rest. Or run the four formal scenarios, from a
+              2018-style selloff to a replay of the 2012 crisis peak.
             </p>
           </div>
-          <StressTest scores={scores} scenarios={scenarios} weights={meta?.pca_weights} />
+          <StressTest scores={scores} scenarios={scenarios} meta={meta} />
         </section>
 
         <section className="section" aria-labelledby="h-method">
@@ -151,28 +166,38 @@ export default function App() {
             <div>
               <h3>Indicators</h3>
               <p>
-                Four indicators per country: the 10-year bond spread over Germany (the market signal),
-                general government debt as a share of GDP (the fiscal fundamental), spread volatility,
-                measured as the annualised 12-month standard deviation of monthly spread changes, and
-                six-month spread momentum, which shows whether the spread is widening.
+                Four indicators per country: the 10-year bond spread over Germany, general government debt
+                as a share of GDP, spread volatility (the annualised standard deviation of monthly spread
+                changes over 12 months) and six-month spread momentum. Three of the four are calculated
+                from the spread, so the score is about {Math.round((meta?.scoring?.market_weight_share ?? 0.75) * 100)}%
+                market signal and {100 - Math.round((meta?.scoring?.market_weight_share ?? 0.75) * 100)}% fiscal.
               </p>
             </div>
             <div>
-              <h3>Weighting</h3>
+              <h3>Weighting and scaling</h3>
               <p>
-                Weights for spread, volatility and momentum come from a principal component analysis of
-                monthly data for all six countries since 2005. The first component’s loadings set the
-                weights, so they reflect how euro-area stress has actually varied rather than a guess.
-                Debt to GDP is annual, so it gets a fixed 25%.
+                Debt gets a fixed 25%. The first principal component of the three market indicators splits
+                the rest. Spread and debt are scaled between fixed bounds (0–400bp, 40–180% of GDP);
+                volatility and momentum are scaled to the 92.5th percentile of their history to date. All of
+                it is refitted on data available at each point in time.
               </p>
             </div>
             <div>
               <h3>Crisis probability</h3>
               <p>
-                A logistic regression trained on 1,540 country-months, with crisis periods labelled from
-                the 2010–2015 bailout programmes. The published probability blends the regression
-                output with the composite score, because the regression alone barely moves when spreads
-                are compressed.
+                A logistic regression predicts whether a crisis starts within 12 months. It learns from the
+                months before six crisis onsets, from Greece’s 2010 bailout request to its 2015 capital
+                controls, and leaves out months already inside a crisis. The figure shown is the
+                regression’s own probability, checked for calibration in the backtest.
+              </p>
+            </div>
+            <div>
+              <h3>Data and limits</h3>
+              <p>
+                Yields are monthly OECD averages from FRED, so scores move once a month even though the site
+                rebuilds daily. Debt comes from the IMF World Economic Outlook and is only used once
+                published, but in its latest revised form. Six crises make a small sample; treat the
+                probability as a guide to relative risk.
               </p>
             </div>
           </div>
@@ -180,7 +205,7 @@ export default function App() {
       </main>
 
       <footer className="colophon">
-        <span>Data from FRED and the IMF World Economic Outlook, refreshed every morning.</span>
+        <span>Data from FRED and the IMF World Economic Outlook. The site rebuilds every morning.</span>
         <a href={REPO_URL}>Code and methodology on GitHub</a>
       </footer>
     </div>

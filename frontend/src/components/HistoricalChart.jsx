@@ -6,7 +6,7 @@ import {
 import CountryToggles from './CountryToggles'
 import { mergeSeries, lastIndexes, labelOffsets, endLabel } from '../chartUtils'
 import {
-  COUNTRIES, COUNTRY_COLORS, GRID, MUTED_LINE, CRISIS_SHADE, INK_SOFT,
+  colorFor, GRID, MUTED_LINE, CRISIS_SHADE, INK_SOFT,
   axisTick, tooltipStyle, monthLabel,
 } from '../theme'
 
@@ -17,21 +17,22 @@ const X_AXIS_HEIGHT = 28
 export default function HistoricalChart({ data }) {
   const [selected, setSelected] = useState(['Greece', 'Italy'])
 
+  const countries = useMemo(() => Object.keys(data), [data])
   const rows = useMemo(() => mergeSeries(data, d => Math.round(d.spread * 100)), [data])
   const ticks = rows.filter(d => d.date.endsWith('-01-01') && Number(d.date.slice(0, 4)) % 2 === 1).map(d => d.date)
-  const maxValue = Math.max(...rows.flatMap(r => COUNTRIES.map(c => r[c] ?? 0)))
+  const maxValue = Math.max(...rows.flatMap(r => countries.map(c => r[c] ?? 0)))
   const domainMax = Math.ceil(maxValue / 500) * 500
-  const last = lastIndexes(rows, COUNTRIES)
+  const last = lastIndexes(rows, countries)
   const offsets = labelOffsets(rows, selected, domainMax, HEIGHT - MARGIN.top - MARGIN.bottom - X_AXIS_HEIGHT)
 
   const toggle = c => setSelected(s => (s.includes(c) ? s.filter(x => x !== c) : [...s, c]))
   // Grey lines first, so the highlighted ones draw on top
-  const order = [...COUNTRIES.filter(c => !selected.includes(c)), ...COUNTRIES.filter(c => selected.includes(c))]
+  const order = [...countries.filter(c => !selected.includes(c)), ...countries.filter(c => selected.includes(c))]
 
   return (
     <figure>
       <div className="controls">
-        <CountryToggles selected={selected} onToggle={toggle} />
+        <CountryToggles countries={countries} selected={selected} onToggle={toggle} />
       </div>
       <ResponsiveContainer width="100%" height={HEIGHT}>
         <LineChart data={rows} margin={MARGIN}>
@@ -61,14 +62,14 @@ export default function HistoricalChart({ data }) {
                 key={country}
                 type="linear"
                 dataKey={country}
-                stroke={on ? COUNTRY_COLORS[country] : MUTED_LINE}
+                stroke={on ? colorFor(country) : MUTED_LINE}
                 strokeWidth={on ? 2 : 1}
                 dot={false}
                 activeDot={on ? { r: 3.5, strokeWidth: 0 } : false}
                 connectNulls
                 isAnimationActive={false}
                 tooltipType={on ? undefined : 'none'}
-                label={on ? endLabel(country, COUNTRY_COLORS[country], last[country], offsets[country]) : undefined}
+                label={on ? endLabel(country, colorFor(country), last[country], offsets[country]) : undefined}
               />
             )
           })}

@@ -1,0 +1,146 @@
+{
+  "scoring": {
+    "features": [
+      "spread_vs_germany",
+      "debt_gdp",
+      "spread_volatility",
+      "spread_momentum"
+    ],
+    "bounds": {
+      "spread_vs_germany": [
+        0.0,
+        4.0
+      ],
+      "debt_gdp": [
+        40.0,
+        180.0
+      ],
+      "spread_volatility": [
+        0.0,
+        1.8
+      ],
+      "spread_momentum": [
+        0.0,
+        1.2
+      ]
+    },
+    "weights": {
+      "spread_vs_germany": 0.28,
+      "debt_gdp": 0.25,
+      "spread_volatility": 0.26,
+      "spread_momentum": 0.21
+    },
+    "tiers": {
+      "moderate": 30.0,
+      "high": 60.0
+    }
+  },
+  "stress": {
+    "shock_months": 3,
+    "volatility_window_months": 12
+  },
+  "recent_changes": [
+    0.02,
+    -0.03,
+    0.05,
+    0.01,
+    -0.02,
+    0.04,
+    -0.01,
+    0.0,
+    0.03,
+    -0.04,
+    0.02,
+    0.01
+  ],
+  "cases": [
+    {
+      "name": "calm core",
+      "beta": 0.15,
+      "common_shock": 0.0,
+      "debt_shock": 0.0,
+      "indicators": {
+        "spread_vs_germany": 0.3,
+        "debt_gdp": 50.0,
+        "spread_volatility": 0.1,
+        "spread_momentum": -0.05
+      },
+      "expected": {
+        "shocked": {
+          "spread_vs_germany": 0.3,
+          "debt_gdp": 50.0,
+          "spread_volatility": 0.1,
+          "spread_momentum": -0.05
+        },
+        "risk_score": 5.330158730158731,
+        "risk_label": "Low"
+      }
+    },
+    {
+      "name": "periphery, adverse",
+      "beta": 2.4,
+      "common_shock": 2.5,
+      "debt_shock": 15.0,
+      "indicators": {
+        "spread_vs_germany": 1.1,
+        "debt_gdp": 140.0,
+        "spread_volatility": 0.35,
+        "spread_momentum": 0.12
+      },
+      "expected": {
+        "shocked": {
+          "spread_vs_germany": 7.1,
+          "debt_gdp": 155.0,
+          "spread_volatility": 3.1273107820094768,
+          "spread_momentum": 6.12
+        },
+        "risk_score": 95.53571428571429,
+        "risk_label": "High"
+      }
+    },
+    {
+      "name": "clipped at the top",
+      "beta": 5.0,
+      "common_shock": 5.0,
+      "debt_shock": 25.0,
+      "indicators": {
+        "spread_vs_germany": 3.0,
+        "debt_gdp": 170.0,
+        "spread_volatility": 1.5,
+        "spread_momentum": 1.0
+      },
+      "expected": {
+        "shocked": {
+          "spread_vs_germany": 28.0,
+          "debt_gdp": 195.0,
+          "spread_volatility": 13.049071022316284,
+          "spread_momentum": 26.0
+        },
+        "risk_score": 100.0,
+        "risk_label": "High"
+      }
+    },
+    {
+      "name": "spread shock only",
+      "beta": 0.8,
+      "common_shock": 1.0,
+      "debt_shock": 0.0,
+      "indicators": {
+        "spread_vs_germany": 0.9,
+        "debt_gdp": 100.0,
+        "spread_volatility": 0.2,
+        "spread_momentum": 0.0
+      },
+      "expected": {
+        "shocked": {
+          "spread_vs_germany": 1.7000000000000002,
+          "debt_gdp": 100.0,
+          "spread_volatility": 0.41743807379603676,
+          "spread_momentum": 0.8
+        },
+        "risk_score": 42.64394678022847,
+        "risk_label": "Moderate"
+      }
+    }
+  ]
+}

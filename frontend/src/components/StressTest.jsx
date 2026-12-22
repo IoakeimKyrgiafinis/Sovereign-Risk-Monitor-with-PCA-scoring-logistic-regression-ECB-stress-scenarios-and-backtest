@@ -1,17 +1,7 @@
 import { useState } from 'react'
 import { getStressTest } from '../api/client'
 import ScoreTrack, { TrackScale } from './ScoreTrack'
-import { tierFor } from '../theme'
-
-const THRESHOLDS = {
-  spread_vs_germany: { low: 0.0, high: 4.0 },
-  debt_gdp:          { low: 40.0, high: 180.0 },
-  spread_volatility: { low: 0.0, high: 2.0 },
-  spread_momentum:   { low: 0.0, high: 1.5 },
-}
-
-// [spread, debt, volatility, momentum] — fallback if meta.json has no weights
-const DEFAULT_WEIGHTS = [0.276, 0.250, 0.270, 0.204]
+import { applyShock, riskScore, tierFor } from '../scoring'
 
 const MAX_SHOCK = 500
 
@@ -22,53 +12,44 @@ const MARKS = [
   { bps: 500, name: '2012 crisis' },
 ]
 
-const SCENARIO_NAMES = {
-  baseline: 'Baseline',
-  mild_stress: 'Mild stress',
-  adverse: 'ECB 2024 adverse',
-  crisis_2012: '2012 crisis replay',
-}
+const COUNT = ['No country', 'One country', 'Two countries', 'Three countries', 'Four countries',
+  'Five countries', 'Six countries', 'Seven countries', 'Eight countries', 'Nine countries', 'Ten countries']
 
-function normalize(val, low, high) {
-  return Math.min(100, Math.max(0, ((Math.min(val, high) - low) / (high - low)) * 100))
-}
-
-function computeScore(country, shockBps, w = DEFAULT_WEIGHTS) {
-  const shockedSpread = country.spread_vs_germany + shockBps / 100
-  const score =
-    normalize(shockedSpread, THRESHOLDS.spread_vs_germany.low, THRESHOLDS.spread_vs_germany.high) * w[0] +
-    normalize(country.debt_gdp, THRESHOLDS.debt_gdp.low, THRESHOLDS.debt_gdp.high) * w[1] +
-    normalize(country.spread_volatility, THRESHOLDS.spread_volatility.low, THRESHOLDS.spread_volatility.high) * w[2] +
-    normalize(country.spread_momentum, THRESHOLDS.spread_momentum.low, THRESHOLDS.spread_momentum.high) * w[3]
-  return Math.round(score * 10) / 10
-}
-
-// The smallest shock, in 5bp steps, that moves a country into the next tier
-function tippingPoint(country, w) {
-  const current = tierFor(computeScore(country, 0, w))
-  if (current === 'High') return null
-  for (let bps = 5; bps <= MAX_SHOCK; bps += 5) {
-    if (tierFor(computeScore(country, bps, w)) !== current) return bps
-  }
-  return null
-}
+const indicatorsOf = c => ({
+  spread_vs_germany: c.spread_vs_germany,
+  debt_gdp: c.debt_gdp,
+  spread_volatility: c.spread_volatility,
+  spread_momentum: c.spread_momentum,
+})
 
 // ── Shock explorer ───────────────────────────────────────────
-function ShockExplorer({ scores, weights }) {
+function ShockExplorer({ scores, meta }) {
   const [shock, setShock] = useState(0)
-  const w = weights && weights.spread_momentum != null
-    ? [weights.spread_vs_germany, weights.debt_gdp, weights.spread_volatility, weights.spread_momentum]
-    : DEFAULT_WEIGHTS
+  const { scoring, stress } = meta
+  const kits = stress.countries
+
+  // Smallest common shock, in 5bp steps, that moves a country up a tier
+  const tippingPoint = (c, baseTier) => {
+    if (baseTier === 'High') return null
+    for (let bps = 5; bps <= MAX_SHOCK; bps += 5) {
+      const s = riskScore(applyShock(indicatorsOf(c), kits[c.country], bps / 100, 0, stress), scoring)
+      if (tierFor(s, scoring.tiers) !== baseTier) return bps
+    }
+    return null
+  }
 
   const rows = scores.map(c => {
-    const base = computeScore(c, 0, w)
-    const now = computeScore(c, shock, w)
+    const base = riskScore(indicatorsOf(c), scoring)
+    const shocked = applyShock(indicatorsOf(c), kits[c.country], shock / 100, 0, stress)
+    const now = riskScore(shocked, scoring)
+    const baseTier = tierFor(base, scoring.tiers)
     return {
       country: c.country,
-      base, now,
-      baseTier: tierFor(base),
-      tier: tierFor(now),
-      flipsAt: tippingPoint(c, w),
+      beta: kits[c.country]?.beta ?? 1,
+      countryShock: Math.round(shocked.spread_shock * 100),
+      base, now, baseTier,
+      tier: tierFor(now, scoring.tiers),
+      flipsAt: tippingPoint(c, baseTier),
     }
   }).sort((a, b) => b.now - a.now)
 
@@ -81,14 +62,12 @@ function ShockExplorer({ scores, weights }) {
         <div className="shock-readout" aria-live="polite">
           {shock === 0 ? 'No shock' : `+${shock} bp`}
           <small>
-            {shock === 0
-              ? 'Drag to widen every spread'
-              : `${moved === 0 ? 'No country' : moved === 1 ? 'One country' : `${['', '', 'Two', 'Three', 'Four', 'Five', 'Six'][moved] ?? moved} countries`} changed tier`}
+            {shock === 0 ? 'Drag to widen spreads' : `${COUNT[moved] ?? `${moved} countries`} changed tier`}
           </small>
         </div>
         <div>
           <label htmlFor="shock" className="sans" style={{ fontSize: 'var(--step--1)', color: 'var(--ink-soft)' }}>
-            Spread shock applied to every country, in basis points
+            Widening of the average euro-area spread, in basis points
           </label>
           <input
             id="shock" className="slider" type="range" min={0} max={MAX_SHOCK} step={5}
@@ -110,6 +89,8 @@ function ShockExplorer({ scores, weights }) {
           <thead>
             <tr>
               <th scope="col">Country</th>
+              <th scope="col" title="How much the country's spread moves for each 1bp move in the average spread">Beta</th>
+              <th scope="col">Its shock, bp</th>
               <th scope="col" className="col-track"><TrackScale /></th>
               <th scope="col">Score</th>
               <th scope="col">Tier</th>
@@ -120,6 +101,8 @@ function ShockExplorer({ scores, weights }) {
             {rows.map(r => (
               <tr key={r.country}>
                 <th scope="row" className="country">{r.country}</th>
+                <td className="quiet">{r.beta.toFixed(2)}</td>
+                <td>{shock === 0 ? '–' : `+${r.countryShock}`}</td>
                 <td className="col-track">
                   <ScoreTrack score={r.now} from={shock > 0 ? r.base : null} label={r.country} />
                 </td>
@@ -138,15 +121,17 @@ function ShockExplorer({ scores, weights }) {
         </table>
       </div>
       <p className="source">
-        Hollow dots are today’s scores. The explorer shocks spreads only and recomputes the composite
-        score in your browser; the ECB scenarios also shock debt and run the full model.
+        Hollow dots are today’s scores. Each country’s shock is the average shock times its beta, estimated
+        from monthly spread changes since 2005. The widening is assumed to arrive over{' '}
+        {stress.shock_months} months, so it also raises momentum and volatility. The explorer shocks spreads
+        only; the ECB scenarios also add debt and report the crisis probability.
       </p>
     </div>
   )
 }
 
 // ── ECB scenarios ────────────────────────────────────────────
-function ScenarioAnalysis({ scores, scenarios }) {
+function ScenarioAnalysis({ scenarios }) {
   const [selected, setSelected] = useState(null)
   const [result, setResult] = useState(null)
   const [loading, setLoading] = useState(false)
@@ -162,27 +147,15 @@ function ScenarioAnalysis({ scores, scenarios }) {
       .finally(() => setLoading(false))
   }
 
-  const rows = result
-    ? result.data.map(d => {
-        const base = scores.find(s => s.country === d.country)
-        return {
-          country: d.country,
-          base: base ? base.risk_score : 0,
-          baseTier: base ? base.risk_label : d.risk_label,
-          stressed: d.risk_score,
-          delta: d.risk_score_delta,
-          tier: d.risk_label,
-          changed: d.label_changed,
-        }
-      }).sort((a, b) => b.stressed - a.stressed)
-    : []
+  const rows = result ? [...result.data].sort((a, b) => b.risk_score - a.risk_score) : []
+  const prob = p => (p == null ? '–' : p > 99 ? '>99%' : p < 1 ? '<1%' : `${Math.round(p)}%`)
 
   return (
     <div>
       <div className="toggle-group" role="group" aria-label="Scenario" style={{ marginBottom: '1rem' }}>
         {scenarios.map(s => (
           <button key={s.name} type="button" className="toggle" aria-pressed={selected === s.name} onClick={() => run(s.name)}>
-            {SCENARIO_NAMES[s.name] ?? s.name.replace(/_/g, ' ')}
+            {s.label ?? s.name.replace(/_/g, ' ')}
           </button>
         ))}
       </div>
@@ -197,23 +170,31 @@ function ScenarioAnalysis({ scores, scenarios }) {
             <thead>
               <tr>
                 <th scope="col">Country</th>
+                <th scope="col">Spread shock, bp</th>
                 <th scope="col" className="col-track"><TrackScale /></th>
                 <th scope="col">Today</th>
                 <th scope="col">Stressed</th>
-                <th scope="col">Change</th>
                 <th scope="col">Tier</th>
+                <th scope="col">Crisis within 12 months</th>
               </tr>
             </thead>
             <tbody>
               {rows.map(r => (
                 <tr key={r.country}>
                   <th scope="row" className="country">{r.country}</th>
-                  <td className="col-track"><ScoreTrack score={r.stressed} from={r.base} label={r.country} /></td>
-                  <td className="quiet">{r.base.toFixed(1)}</td>
-                  <td><strong>{r.stressed.toFixed(1)}</strong></td>
-                  <td className={r.delta > 0 ? 'widening' : 'quiet'}>{r.delta > 0 ? '+' : ''}{r.delta.toFixed(1)}</td>
-                  <td className={`tier tier-${r.tier}`}>
-                    {r.changed ? `${r.tier}, from ${r.baseTier.toLowerCase()}` : r.tier}
+                  <td>{r.spread_shock_bp > 0 ? `+${r.spread_shock_bp}` : '–'}</td>
+                  <td className="col-track"><ScoreTrack score={r.risk_score} from={r.baseline_score} label={r.country} /></td>
+                  <td className="quiet">{r.baseline_score.toFixed(1)}</td>
+                  <td><strong>{r.risk_score.toFixed(1)}</strong></td>
+                  <td className={`tier tier-${r.risk_label}`}>
+                    {r.label_changed ? `${r.risk_label}, from ${r.baseline_label.toLowerCase()}` : r.risk_label}
+                  </td>
+                  <td>
+                    {r.crisis_probability == null ? '–' : (
+                      <>{r.label_changed || r.crisis_probability !== r.baseline_probability
+                        ? <><span className="quiet">{prob(r.baseline_probability)} → </span>{prob(r.crisis_probability)}</>
+                        : prob(r.crisis_probability)}</>
+                    )}
                   </td>
                 </tr>
               ))}
@@ -225,12 +206,13 @@ function ScenarioAnalysis({ scores, scenarios }) {
   )
 }
 
-export default function StressTest({ scores, scenarios, weights }) {
+export default function StressTest({ scores, scenarios, meta }) {
   const [tab, setTab] = useState('explorer')
   const tabs = [
     { id: 'explorer', label: 'Shock explorer' },
     { id: 'scenarios', label: 'ECB scenarios' },
   ]
+  const canExplore = meta?.scoring && meta?.stress
 
   return (
     <div>
@@ -246,8 +228,10 @@ export default function StressTest({ scores, scenarios, weights }) {
       </div>
       <div role="tabpanel" id={`panel-${tab}`} aria-labelledby={`tab-${tab}`}>
         {tab === 'explorer'
-          ? <ShockExplorer scores={scores} weights={weights} />
-          : <ScenarioAnalysis scores={scores} scenarios={scenarios} />}
+          ? (canExplore
+              ? <ShockExplorer scores={scores} meta={meta} />
+              : <p className="scenario-note">The explorer needs the scoring rules in meta.json, which this build doesn’t have.</p>)
+          : <ScenarioAnalysis scenarios={scenarios} />}
       </div>
     </div>
   )

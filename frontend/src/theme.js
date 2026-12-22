@@ -19,13 +19,17 @@ export const COUNTRY_COLORS = {
   Italy: '#B8741A',
   Spain: '#2E5B7A',
   Portugal: '#4E7A4A',
-  France: '#6E4A7E',
   Ireland: '#3F7F7C',
+  France: '#6E4A7E',
+  Belgium: '#7A6A2E',
+  Austria: '#B5506F',
+  Netherlands: '#3E4A8C',
+  Finland: '#5E86AD',
 }
 
-export const COUNTRIES = Object.keys(COUNTRY_COLORS)
+export const colorFor = country => COUNTRY_COLORS[country] ?? '#5E5550'
 
-// Score bands, shared with the backend's pd.cut in src/model.py
+// Score bands; the same values are in meta.json (scoring.tiers) and src/model.py TIERS
 export const TIER_BOUNDS = { moderate: 30, high: 60 }
 export const tierFor = score =>
   score > TIER_BOUNDS.high ? 'High' : score > TIER_BOUNDS.moderate ? 'Moderate' : 'Low'
