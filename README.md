@@ -24,11 +24,11 @@ Each country gets a composite risk score (0–100) and a probability that a sove
 | Series | Source | Frequency |
 |---|---|---|
 | 10Y government bond yields | OECD via FRED (`IRLTLT01xxM156N`) | Monthly averages |
-| General government gross debt, % of GDP | IMF World Economic Outlook via FRED (`GGGDTA…188N`) | Annual |
+| General government consolidated gross debt, % of GDP (Maastricht) | Eurostat `gov_10dd_edpt1`; IMF WEO via FRED as fallback | Annual |
 
 Spreads are measured over Germany. The yields are monthly averages published a few weeks after month end. The site rebuilds every day, but the scores only change when a new month is published.
 
-Debt for year Y only enters the model from April of Y+1, when the IMF first publishes it. The latest revised figures are used, not the vintages available at the time, so revisions such as Greece's 2009 deficit restatement are not reproduced.
+Debt comes from Eurostat for all ten countries, since FRED carries the IMF debt series for only six of them. If Eurostat is unavailable during a build, those six fall back to the IMF series. Debt for year Y only enters the model from April of Y+1, when Eurostat first publishes it. The latest revised figures are used, not the vintages available at the time, so revisions such as Greece's 2009 deficit restatement are not reproduced.
 
 ### Indicators
 | Indicator | Definition |
@@ -106,7 +106,7 @@ The shock explorer in the browser uses the same rules. Bounds, weights, tiers, b
 | API (local development) | FastAPI |
 | Frontend | React + Vite, Recharts |
 | Tests | pytest (offline, synthetic data), node:test |
-| Data | FRED API (OECD yields, IMF WEO debt) |
+| Data | FRED API (OECD yields), Eurostat API (government debt) |
 | Deployment | GitHub Pages, rebuilt daily by GitHub Actions |
 
 ---
@@ -116,7 +116,7 @@ The shock explorer in the browser uses the same rules. Bounds, weights, tiers, b
 The site runs entirely as static files, with no server:
 
 1. A GitHub Action (`.github/workflows/pages.yml`) runs every day at 05:17 UTC and on every push to `main`.
-2. It runs the backend tests, then `backend/export_static.py`. That script downloads the FRED data, fits the model, runs the real-time backtest and the stress scenarios, and writes every response as JSON. A NaN anywhere fails the build.
+2. It runs the backend tests, then `backend/export_static.py`. That script downloads the FRED and Eurostat data, fits the model, runs the real-time backtest and the stress scenarios, and writes every response as JSON. A NaN anywhere fails the build.
 3. It lints, tests and builds the React frontend with those files included, and publishes it to GitHub Pages.
 
 The FastAPI app builds the same payloads through `src/pipeline.py`, for local development.

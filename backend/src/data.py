@@ -1,10 +1,11 @@
 """
-Data loading from FRED.
+Data loading from FRED (bond yields) and Eurostat (government debt).
 
 Everything the model needs is assembled into a monthly `Panel`:
 
 - 10-year government bond spread over Germany, in percentage points
-- general government gross debt as % of GDP, lagged to when it was published
+- general government gross debt as % of GDP (Eurostat), lagged to when it
+  was published
 - spread volatility and spread momentum, both derived from the spread
 
 The yields are the OECD long-term interest rate series, which are monthly
@@ -53,24 +54,19 @@ YIELD_SERIES = {
     "Germany":     "IRLTLT01DEM156N",
 }
 
-# IMF World Economic Outlook general government gross debt (% of GDP), annual,
-# via FRED. FRED's IDs for this release use a mix of two- and three-letter
-# country codes, so the newer countries list both spellings and the first one
-# that downloads is used (the build log says which).
+# Fallback only: IMF World Economic Outlook general government gross debt
+# (% of GDP), annual, via FRED. FRED carries it for these six countries.
 DEBT_GDP_SERIES = {
-    "Greece":      ["GGGDTAGRC188N"],
-    "Italy":       ["GGGDTAITA188N"],
-    "Spain":       ["GGGDTAESA188N"],
-    "Portugal":    ["GGGDTAPRT188N"],
-    "Ireland":     ["GGGDTAIRL188N"],
-    "France":      ["GGGDTAFRA188N"],
-    "Belgium":     ["GGGDTABEA188N", "GGGDTABEL188N"],
-    "Austria":     ["GGGDTAATA188N", "GGGDTAAUT188N"],
-    "Netherlands": ["GGGDTANLA188N", "GGGDTANLD188N"],
-    "Finland":     ["GGGDTAFIA188N", "GGGDTAFIN188N"],
+    "Greece":   ["GGGDTAGRC188N"],
+    "Italy":    ["GGGDTAITA188N"],
+    "Spain":    ["GGGDTAESA188N"],
+    "Portugal": ["GGGDTAPRT188N"],
+    "Ireland":  ["GGGDTAIRL188N"],
+    "France":   ["GGGDTAFRA188N"],
 }
 
-# The WEO figure for year Y is first published in the April WEO of year Y+1.
+# Debt for year Y is first published in April of Y+1 (Eurostat's spring
+# excessive deficit procedure notification; the IMF April WEO follows it).
 # FRED dates annual values at 1 January of Y, so shifting by 15 months makes
 # each value visible only from April of the following year.
 DEBT_PUBLICATION_LAG_MONTHS = 15
@@ -141,52 +137,6 @@ def _fetch_first(series_ids: list[str], start: str) -> tuple[str, pd.Series]:
     raise RuntimeError("; ".join(errors))
 
 
-def find_debt_series(country: str) -> list[str]:
-    """
-    Search FRED for an annual general government gross debt series in % of GDP
-    for `country`. Used only when the listed IDs fail; the build log prints
-    what it found so the ID can be added to DEBT_GDP_SERIES.
-    """
-    try:
-        hits = _fred().search(f"{country} government debt percent of GDP", limit=40)
-        # Discovery: Eurostat-style consolidated debt series and date ranges
-        for q in (f"general government consolidated gross debt {country}", f"Maastricht debt {country}"):
-            try:
-                extra = _fred().search(q, limit=15)
-            except Exception:
-                extra = None
-            if extra is not None and len(extra):
-                for sid, row in extra.head(6).iterrows():
-                    print(f"  FRED search extra, {country}: {sid} | {row['title']} | {row['units']} | "
-                          f"{row['frequency_short']} | {str(row['observation_start'])[:7]}-{str(row['observation_end'])[:7]}")
-        if hits is not None and len(hits):
-            for sid, row in hits.head(2).iterrows():
-                print(f"  range {sid}: {str(row['observation_start'])[:7]}-{str(row['observation_end'])[:7]}")
-    except Exception as e:
-        print(f"FRED search for {country} debt/GDP failed: {e}")
-        return []
-    if hits is None or len(hits) == 0:
-        print(f"  FRED search, {country}: no results")
-        return []
-    for sid, row in hits.head(8).iterrows():
-        print(f"  FRED search hit, {country}: {sid} | {row['title']} | {row['units']} | {row['frequency_short']}")
-    title = hits["title"].str.lower()
-    units = hits["units"].str.lower()
-    ok = (
-        title.str.contains("gross debt")
-        & title.str.contains(country.lower())
-        & units.str.contains("percent of gdp")
-        & hits["frequency_short"].eq("A")
-    )
-    found = hits[ok].copy()
-    # Prefer the IMF WEO family the other countries use, then the longest history
-    found["imf"] = found.index.str.startswith("GGGDT")
-    found = found.sort_values(["imf", "observation_start"], ascending=[False, True])
-    for sid, row in found.head(5).iterrows():
-        print(f"  FRED search, {country}: {sid} | {row['title']} | {row['units']} | "
-              f"{str(row['observation_start'])[:4]}-{str(row['observation_end'])[:4]}")
-    return list(found.index)
-
 
 # ── Raw downloads ────────────────────────────────────────────
 
@@ -207,30 +157,118 @@ def get_bond_yields(start: str = START) -> pd.DataFrame:
     return df.resample("MS").last()
 
 
-def get_debt_gdp(start: str = START) -> pd.DataFrame:
-    """Annual debt/GDP per country, dated 1 January of the reference year."""
-    # Start earlier so the value published in early `start` is available
+EUROSTAT_URL = (
+    "https://ec.europa.eu/eurostat/api/dissemination/statistics/1.0/data/gov_10dd_edpt1"
+)
+# Eurostat uses EL for Greece
+EUROSTAT_GEO = {
+    "Greece": "EL", "Italy": "IT", "Spain": "ES", "Portugal": "PT", "Ireland": "IE",
+    "France": "FR", "Belgium": "BE", "Austria": "AT", "Netherlands": "NL", "Finland": "FI",
+}
+
+
+def parse_jsonstat(doc: dict, dim: str = "geo") -> pd.DataFrame:
+    """
+    Turn a Eurostat JSON-stat 2.0 response into a DataFrame with one column per
+    `dim` category and one row per year (dated 1 January). Other dimensions
+    must have a single category, which the query's filters ensure.
+    """
+    ids, sizes = doc["id"], doc["size"]
+    cats = {d: doc["dimension"][d]["category"]["index"] for d in ids}
+    # category index can be a dict {code: position} or a list of codes
+    cats = {d: (c if isinstance(c, dict) else {code: i for i, code in enumerate(c)}) for d, c in cats.items()}
+    for d, size in zip(ids, sizes):
+        if d not in (dim, "time") and size != 1:
+            raise ValueError(f"Eurostat response has {size} categories for {d}; expected 1")
+    strides = [1] * len(ids)
+    for k in range(len(ids) - 2, -1, -1):
+        strides[k] = strides[k + 1] * sizes[k + 1]
+    values = doc["value"]
+    if isinstance(values, list):
+        values = {str(i): v for i, v in enumerate(values) if v is not None}
+    pos = {d: k for k, d in enumerate(ids)}
+    out = {}
+    for code, ci in cats[dim].items():
+        series = {}
+        for year, ti in cats["time"].items():
+            flat = ci * strides[pos[dim]] + ti * strides[pos["time"]]
+            v = values.get(str(flat))
+            if v is not None:
+                series[pd.Timestamp(f"{year[:4]}-01-01")] = float(v)
+        out[code] = pd.Series(series, dtype=float)
+    return pd.DataFrame(out).sort_index()
+
+
+def get_debt_gdp_eurostat(countries: list[str] = COUNTRIES, timeout: int = 60) -> pd.DataFrame:
+    """General government consolidated gross debt, % of GDP (Maastricht), annual."""
+    import json
+    import urllib.parse
+    import urllib.request
+
+    params = [("format", "JSON"), ("lang", "EN"), ("freq", "A"), ("unit", "PC_GDP"),
+              ("sector", "S13"), ("na_item", "GD")]
+    params += [("geo", EUROSTAT_GEO[c]) for c in countries if c in EUROSTAT_GEO]
+    url = EUROSTAT_URL + "?" + urllib.parse.urlencode(params)
+    last_err = None
+    for attempt in range(FETCH_RETRIES):
+        try:
+            with urllib.request.urlopen(url, timeout=timeout) as resp:
+                doc = json.load(resp)
+            break
+        except Exception as e:
+            last_err = e
+            if attempt == FETCH_RETRIES - 1:
+                raise RuntimeError(f"Eurostat debt download failed: {e}") from e
+            wait = FETCH_BACKOFF_SECONDS * (2 ** attempt)
+            print(f"Eurostat error (attempt {attempt + 1}/{FETCH_RETRIES}), retrying in {wait}s: {e}")
+            time.sleep(wait)
+    by_code = parse_jsonstat(doc)
+    names = {v: k for k, v in EUROSTAT_GEO.items()}
+    df = by_code.rename(columns=names)
+    df.index.name = "date"
+    return df[[c for c in countries if c in df.columns]]
+
+
+def get_debt_gdp_imf(countries: list[str], start: str = START) -> pd.DataFrame:
+    """Fallback: IMF WEO debt/GDP via FRED, for the countries FRED carries."""
     early = str(pd.Timestamp(start).year - 2) + "-01-01"
     data = {}
-    for country, ids in DEBT_GDP_SERIES.items():
+    for country in countries:
+        ids = DEBT_GDP_SERIES.get(country)
+        if not ids:
+            continue
         try:
-            sid, series = _fetch_first(ids, early)
+            sid, data[country] = _fetch_first(ids, early)
         except Exception as e:
-            print(f"{country} debt/GDP: listed IDs failed ({e}); searching FRED")
-            found = [f for f in find_debt_series(country) if f not in ids]
-            try:
-                sid, series = _fetch_first(found, early) if found else (None, None)
-            except Exception as e2:
-                sid, series = None, None
-                print(f"  search results failed too: {e2}")
-            if series is None:
-                print(f"Warning: dropping {country}, no debt/GDP series found")
-                continue
-            print(f"{country} debt/GDP: using FRED series {sid} found by search; add it to DEBT_GDP_SERIES")
-        data[country] = series
+            print(f"IMF debt/GDP for {country} failed too: {e}")
     df = pd.DataFrame(data)
     df.index.name = "date"
     return df
+
+
+def get_debt_gdp(start: str = START) -> pd.DataFrame:
+    """
+    Annual debt/GDP per country, dated 1 January of the reference year.
+    Eurostat for every country; countries it is missing fall back to the IMF
+    series on FRED. Countries with neither are dropped with a warning.
+    """
+    try:
+        debt = get_debt_gdp_eurostat()
+        debt = debt.loc[:, debt.notna().sum() >= 5]
+        print(f"Debt/GDP from Eurostat for: {', '.join(debt.columns)}")
+    except Exception as e:
+        print(f"Warning: {e}; falling back to IMF data on FRED")
+        debt = pd.DataFrame()
+    missing = [c for c in COUNTRIES if c not in debt.columns]
+    if missing:
+        imf = get_debt_gdp_imf(missing, start)
+        if not imf.empty:
+            print(f"Debt/GDP from the IMF (FRED) for: {', '.join(imf.columns)}")
+            debt = pd.concat([debt, imf], axis=1)
+    for c in COUNTRIES:
+        if c not in debt.columns:
+            print(f"Warning: dropping {c}, no debt/GDP data from Eurostat or FRED")
+    return debt
 
 
 # ── Transformations (pure functions, tested without FRED) ────
@@ -285,5 +323,5 @@ def build_panel(yields: pd.DataFrame, annual_debt: pd.DataFrame) -> Panel:
 
 
 def load_panel(start: str = START) -> Panel:
-    """Download everything from FRED and assemble the monthly panel."""
+    """Download yields (FRED) and debt (Eurostat) and assemble the monthly panel."""
     return build_panel(get_bond_yields(start), get_debt_gdp(start))

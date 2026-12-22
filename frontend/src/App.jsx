@@ -124,7 +124,7 @@ export default function App() {
             </p>
           </div>
           <ScoreTable scores={scores} />
-          <p className="source">Sources: FRED, IMF World Economic Outlook.</p>
+          <p className="source">Sources: FRED (OECD bond yields), Eurostat (government debt).</p>
         </section>
 
         <section className="section" aria-labelledby="h-history">
@@ -195,7 +195,7 @@ export default function App() {
               <h3>Data and limits</h3>
               <p>
                 Yields are monthly OECD averages from FRED, so scores move once a month even though the site
-                rebuilds daily. Debt comes from the IMF World Economic Outlook and is only used once
+                rebuilds daily. Debt is Eurostat’s general government gross debt, used only once
                 published, but in its latest revised form. Six crises make a small sample; treat the
                 probability as a guide to relative risk.
               </p>
@@ -205,7 +205,7 @@ export default function App() {
       </main>
 
       <footer className="colophon">
-        <span>Data from FRED and the IMF World Economic Outlook. The site rebuilds every morning.</span>
+        <span>Data from FRED and Eurostat. The site rebuilds every morning.</span>
         <a href={REPO_URL}>Code and methodology on GitHub</a>
       </footer>
     </div>
